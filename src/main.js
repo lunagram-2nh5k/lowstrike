@@ -15,6 +15,7 @@ const defaultPrefs = {
   scale: 1.0,
   autoFire: false,
   sound: true
+  ,crosshairDynamic: true, crosshairLength: 8, crosshairWidth: 2, crosshairGap: 1, crosshairDot: 3
 };
 
 function loadPrefs() {
@@ -131,6 +132,7 @@ const engine = new LowStrikeEngine(canvas, {
     showModal('modal-match-end');
   },
   onHud: (s) => {
+    document.getElementById('crosshair').style.setProperty('--ch-spread', `${prefs.crosshairDynamic ? Math.round((s.shotSpread || 0) * 140) : 0}px`);
     document.getElementById('hud-hp').textContent = s.hp;
     document.getElementById('hud-hp-bar').style.width = `${Math.max(0, Math.min(100, s.hp))}%`;
     document.getElementById('hud-armor').textContent = s.armor;
@@ -418,6 +420,23 @@ document.getElementById('set-sound').addEventListener('change', (e) => {
   savePrefs(prefs);
   applyPrefs();
 });
+
+const crosshair = document.getElementById('crosshair');
+function applyCrosshairPrefs() {
+  const vals = { length: ['crosshairLength', 'px'], width: ['crosshairWidth', 'px'], gap: ['crosshairGap', 'px'], dot: ['crosshairDot', 'px'] };
+  for (const [name, [key, unit]] of Object.entries(vals)) {
+    const input = document.getElementById(`set-crosshair-${name}`);
+    const value = Number(prefs[key]);
+    crosshair.style.setProperty(`--ch-${name}`, `${value}${unit}`);
+    document.getElementById(`val-crosshair-${name}`).textContent = value;
+    input.value = value;
+    input.oninput = () => { prefs[key] = Number(input.value); savePrefs(prefs); applyCrosshairPrefs(); };
+  }
+  const dynamic = document.getElementById('set-crosshair-dynamic');
+  dynamic.checked = prefs.crosshairDynamic;
+  dynamic.onchange = () => { prefs.crosshairDynamic = dynamic.checked; savePrefs(prefs); };
+}
+applyCrosshairPrefs();
 
 // Pause & Match End buttons
 document.getElementById('btn-pause').addEventListener('click', () => {

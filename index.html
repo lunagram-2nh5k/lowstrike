@@ -410,6 +410,11 @@
             <button class="modal-close" data-close="modal-settings" type="button">✕</button>
           </div>
           <div class="settings-list">
+            <label class="setting-row"><span>Прицел: динамичный</span><input type="checkbox" id="set-crosshair-dynamic" class="toggle" checked /></label>
+            <label class="setting-row"><span>Длина линий прицела</span><div class="setting-ctrl"><input type="range" id="set-crosshair-length" min="3" max="18" step="1" value="8" /><b id="val-crosshair-length">8</b></div></label>
+            <label class="setting-row"><span>Ширина линий</span><div class="setting-ctrl"><input type="range" id="set-crosshair-width" min="1" max="5" step="1" value="2" /><b id="val-crosshair-width">2</b></div></label>
+            <label class="setting-row"><span>Расстояние между линиями</span><div class="setting-ctrl"><input type="range" id="set-crosshair-gap" min="0" max="12" step="1" value="1" /><b id="val-crosshair-gap">1</b></div></label>
+            <label class="setting-row"><span>Размер точки</span><div class="setting-ctrl"><input type="range" id="set-crosshair-dot" min="0" max="8" step="1" value="3" /><b id="val-crosshair-dot">3</b></div></label>
             <label class="setting-row">
               <span>Чувствительность прицела</span>
               <div class="setting-ctrl">

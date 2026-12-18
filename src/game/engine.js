@@ -142,6 +142,7 @@ export class LowStrikeEngine {
       ads: false,
       recoilPitch: 0,
       recoilYaw: 0,
+      shotSpread: 0,
       fireCooldown: 0,
       reloadTimer: 0,
       muzzleTimer: 0,
@@ -810,6 +811,7 @@ export class LowStrikeEngine {
     // Recoil recovery
     p.recoilPitch *= Math.max(0, 1 - dt * 10);
     p.recoilYaw *= Math.max(0, 1 - dt * 10);
+    p.shotSpread *= Math.max(0, 1 - dt * 5.5);
     p.fireCooldown = Math.max(0, p.fireCooldown - dt);
     p.muzzleTimer = Math.max(0, p.muzzleTimer - dt);
     p.shake = Math.max(0, p.shake - dt * 4.5);
@@ -931,6 +933,7 @@ export class LowStrikeEngine {
     // Recoil kick
     p.recoilPitch += w.recoilPitch * (p.ads ? 0.55 : 1.0);
     p.recoilYaw += (Math.random() - 0.5) * w.recoilYaw * 2;
+    p.shotSpread = Math.min(0.12, p.shotSpread + 0.012);
     this.viewModel.gunHolder.position.z = 0.095;
 
     // Spread calc
@@ -938,7 +941,8 @@ export class LowStrikeEngine {
     const spreadBase = speed > 1.2 ? w.moveSpread : w.spread;
     const spread = spreadBase * (p.ads ? 0.35 : 1.0) * (this.input.crouched ? 0.72 : 1.0);
     const sx = (Math.random() - 0.5) * spread * 2;
-    const sy = (Math.random() - 0.5) * spread * 2;
+    // Shots climb slightly, with additional random vertical deviation.
+    const sy = (Math.random() - 0.5) * spread * 2 + p.shotSpread;
 
     this.raycaster.setFromCamera(new THREE.Vector2(sx, sy), this.camera);
     this.raycaster.far = w.range;
@@ -1688,6 +1692,7 @@ export class LowStrikeEngine {
       defuseProgress: p.defuseProgress,
       reloading: p.reloadTimer > 0,
       damageFlash: this._damageFlash,
+      shotSpread: p.shotSpread,
       whiteFlash: this._whiteFlash,
       damageArcAngle: this._damageArcTimer > 0 ? this._damageDirAngle : null,
       alive: p.alive,

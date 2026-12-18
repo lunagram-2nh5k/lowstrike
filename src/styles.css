@@ -605,22 +605,23 @@ body,
   transform: translate(-50%, -50%);
   pointer-events: none;
   z-index: 22;
+  --ch-length: 8px; --ch-width: 2px; --ch-gap: 1px; --ch-dot: 3px; --ch-spread: 0px;
 }
 .ch-line {
   position: absolute;
   background: rgba(110, 255, 130, 0.95);
   box-shadow: 0 0 2px #000;
 }
-.ch-top { width: 2px; height: 8px; left: 50%; top: 1px; transform: translateX(-50%); }
-.ch-bottom { width: 2px; height: 8px; left: 50%; bottom: 1px; transform: translateX(-50%); }
-.ch-left { height: 2px; width: 8px; top: 50%; left: 1px; transform: translateY(-50%); }
-.ch-right { height: 2px; width: 8px; top: 50%; right: 1px; transform: translateY(-50%); }
+.ch-top { width: var(--ch-width); height: var(--ch-length); left: 50%; top: calc(var(--ch-gap) + var(--ch-spread)); transform: translateX(-50%); }
+.ch-bottom { width: var(--ch-width); height: var(--ch-length); left: 50%; top: calc(50% + var(--ch-gap) + var(--ch-spread)); transform: translateX(-50%); }
+.ch-left { height: var(--ch-width); width: var(--ch-length); top: 50%; right: calc(50% + var(--ch-gap) + var(--ch-spread)); transform: translateY(-50%); }
+.ch-right { height: var(--ch-width); width: var(--ch-length); top: 50%; left: calc(50% + var(--ch-gap) + var(--ch-spread)); transform: translateY(-50%); }
 .ch-dot {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 3px;
-  height: 3px;
+  width: var(--ch-dot);
+  height: var(--ch-dot);
   border-radius: 50%;
   background: #7eff90;
   transform: translate(-50%, -50%);
