@@ -30,8 +30,14 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Accept Android SDK licenses (pre-installed SDK)
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          ls -la "$ANDROID_HOME/platforms" || true
+          SM=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager | head -n 1 || true)
+          if [ -n "$SM" ]; then
+            yes | "$SM" --licenses > /dev/null 2>&1 || true
+          fi
 
       - name: Install dependencies & Capacitor
         run: |
