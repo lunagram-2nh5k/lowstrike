@@ -1,0 +1,9 @@
+{
+  "appId": "com.chebustudio.lowstrike",
+  "appName": "LowStrike",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#141923",
+    "allowMixedContent": false
+  }
+}

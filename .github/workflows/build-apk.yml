@@ -1,0 +1,170 @@
+name: Build LowStrike APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install dependencies & Capacitor
+        run: |
+          pnpm install --no-frozen-lockfile
+          pnpm add -D @capacitor/cli@^7
+          pnpm add @capacitor/core@^7 @capacitor/android@^7
+
+      - name: Build web game (Vite)
+        run: pnpm build
+
+      - name: Create Android project (Capacitor)
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Configure Landscape, Fullscreen & App Icon
+        run: |
+          python3 -m pip install --quiet pillow
+          python3 - <<'EOF'
+          import os, re, textwrap
+          from PIL import Image
+
+          # 1. Lock orientation to sensorLandscape in AndroidManifest.xml
+          manifest = "android/app/src/main/AndroidManifest.xml"
+          with open(manifest, "r", encoding="utf-8") as f:
+              text = f.read()
+          if "android:screenOrientation" not in text:
+              text = re.sub(
+                  r'(<activity\b[^>]*?)(>)',
+                  r'\1 android:screenOrientation="sensorLandscape"\2',
+                  text,
+                  count=1
+              )
+          with open(manifest, "w", encoding="utf-8") as f:
+              f.write(text)
+
+          # 2. Enable immersive fullscreen in MainActivity.java
+          main_java = "android/app/src/main/java/com/chebustudio/lowstrike/MainActivity.java"
+          if os.path.exists(main_java):
+              java_code = textwrap.dedent("""\
+                  package com.chebustudio.lowstrike;
+
+                  import android.os.Build;
+                  import android.os.Bundle;
+                  import android.view.View;
+                  import android.view.WindowInsets;
+                  import android.view.WindowInsetsController;
+                  import com.getcapacitor.BridgeActivity;
+
+                  public class MainActivity extends BridgeActivity {
+                      @Override
+                      protected void onCreate(Bundle savedInstanceState) {
+                          super.onCreate(savedInstanceState);
+                          hideSystemUI();
+                      }
+
+                      @Override
+                      public void onWindowFocusChanged(boolean hasFocus) {
+                          super.onWindowFocusChanged(hasFocus);
+                          if (hasFocus) hideSystemUI();
+                      }
+
+                      private void hideSystemUI() {
+                          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                              WindowInsetsController c = getWindow().getInsetsController();
+                              if (c != null) {
+                                  c.hide(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
+                                  c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                              }
+                          } else {
+                              getWindow().getDecorView().setSystemUiVisibility(
+                                  View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                                  | View.SYSTEM_UI_FLAG_FULLSCREEN
+                                  | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                                  | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                                  | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                                  | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                              );
+                          }
+                      }
+                  }
+              """)
+              with open(main_java, "w", encoding="utf-8") as f:
+                  f.write(java_code)
+
+          # 3. Generate launcher icons from public/cover.jpg
+          cover_path = "public/cover.jpg"
+          if os.path.exists(cover_path):
+              img = Image.open(cover_path).convert("RGBA")
+              w, h = img.size
+              side = min(w, h)
+              left = (w - side) // 2
+              top = (h - side) // 2
+              sq = img.crop((left, top, left + side, top + side))
+
+              res_dir = "android/app/src/main/res"
+              sizes = {
+                  "mipmap-mdpi": 48,
+                  "mipmap-hdpi": 72,
+                  "mipmap-xhdpi": 96,
+                  "mipmap-xxhdpi": 144,
+                  "mipmap-xxxhdpi": 192,
+              }
+              fg_sizes = {
+                  "mipmap-mdpi": 108,
+                  "mipmap-hdpi": 162,
+                  "mipmap-xhdpi": 216,
+                  "mipmap-xxhdpi": 324,
+                  "mipmap-xxxhdpi": 432,
+              }
+              for folder, px in sizes.items():
+                  out_dir = os.path.join(res_dir, folder)
+                  os.makedirs(out_dir, exist_ok=True)
+                  sq.resize((px, px), Image.LANCZOS).save(os.path.join(out_dir, "ic_launcher.png"))
+                  sq.resize((px, px), Image.LANCZOS).save(os.path.join(out_dir, "ic_launcher_round.png"))
+                  sq.resize((fg_sizes[folder], fg_sizes[folder]), Image.LANCZOS).save(os.path.join(out_dir, "ic_launcher_foreground.png"))
+              print("Icons generated successfully from cover.jpg")
+          EOF
+
+      - name: Build APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Rename APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk LowStrike.apk
+
+      - name: Upload LowStrike.apk
+        uses: actions/upload-artifact@v4
+        with:
+          name: LowStrike-APK
+          path: LowStrike.apk
+          retention-days: 30

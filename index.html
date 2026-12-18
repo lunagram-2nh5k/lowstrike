@@ -1,0 +1,506 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="theme-color" content="#1e2430" />
+    <title>LowStrike</title>
+  </head>
+  <body>
+    <div id="app">
+      <!-- Live 3D WebGL Canvas Container -->
+      <canvas id="game-canvas"></canvas>
+
+      <!-- Scope Overlay (AWP / ADS) -->
+      <div id="scope-overlay" class="hidden">
+        <div class="scope-ring"></div>
+        <div class="scope-line scope-h"></div>
+        <div class="scope-line scope-v"></div>
+        <div class="scope-dot"></div>
+      </div>
+
+      <!-- Screen Flash / Damage Vignette -->
+      <div id="damage-vignette"></div>
+      <div id="flash-overlay"></div>
+
+      <!-- Damage Direction Indicator -->
+      <div id="damage-arc-wrap">
+        <div id="damage-arc"></div>
+      </div>
+
+      <!-- Floating Low-Poly Cover Menu -->
+      <div id="main-menu" class="screen">
+        <div class="menu-top-bar">
+          <div class="menu-badge">
+            <span class="badge-dot"></span>
+            <span>DE_LOWDUST · БОМБА A</span>
+          </div>
+          <div class="menu-stats" id="menu-stats">
+            <span>Победы: <b id="stat-wins">0</b></span>
+            <span>Убийства: <b id="stat-kills">0</b></span>
+          </div>
+        </div>
+
+        <div class="menu-center">
+          <!-- Iconic LOWSTRIKE Logo matching cover artwork -->
+          <div class="logo-wrap" aria-label="LOWSTRIKE">
+            <svg class="logo-svg" viewBox="0 0 640 165" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="orangeGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stop-color="#ffb229" />
+                  <stop offset="55%" stop-color="#f58a14" />
+                  <stop offset="100%" stop-color="#d96707" />
+                </linearGradient>
+                <linearGradient id="whiteGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stop-color="#ffffff" />
+                  <stop offset="100%" stop-color="#dfe4ec" />
+                </linearGradient>
+                <filter id="logoShadow" x="-10%" y="-10%" width="120%" height="135%">
+                  <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#0b0f18" flood-opacity="0.72" />
+                </filter>
+              </defs>
+              <!-- Orange swoosh slash -->
+              <polygon points="35,78 292,70 605,78 292,83" fill="#f5911b" filter="url(#logoShadow)" />
+              <!-- White soldier silhouette on swoosh -->
+              <g transform="translate(274,10) scale(0.92)" fill="#fff8e8" filter="url(#logoShadow)">
+                <!-- head & helmet -->
+                <path d="M26,10 C26,4 31,1 37,2 C41,3 44,6 44,11 L43,18 L34,20 L27,16 Z" />
+                <!-- torso leaning forward -->
+                <path d="M27,18 L42,20 L48,38 L38,44 L23,41 Z" />
+                <!-- rifle & arms -->
+                <path d="M36,24 L58,24 L82,23 L82,27 L67,28 L66,32 L62,32 L61,28 L52,29 L48,34 L43,31 L34,30 Z" />
+                <path d="M51,28 L55,28 L57,36 L53,37 Z" />
+                <rect x="69" y="19" width="2" height="5" />
+                <path d="M22,22 L38,24 L40,29 L24,31 L18,26 Z" />
+                <!-- legs tactical stance -->
+                <path d="M24,41 L34,42 L28,60 L20,76 L11,76 L15,69 L19,58 L20,47 Z" />
+                <path d="M36,42 L48,40 L52,58 L48,76 L39,76 L41,69 L42,58 L35,48 Z" />
+              </g>
+              <!-- LOW (white) + STRIKE (orange) -->
+              <g filter="url(#logoShadow)">
+                <text
+                  x="320"
+                  y="148"
+                  text-anchor="middle"
+                  font-family="'Arial Black', 'Impact', 'Helvetica Neue', sans-serif"
+                  font-weight="900"
+                  font-style="italic"
+                  font-size="108"
+                  letter-spacing="-2"
+                  stroke="#0e131e"
+                  stroke-width="6"
+                  paint-order="stroke fill"
+                >
+                  <tspan fill="url(#whiteGrad)">LOW</tspan><tspan fill="url(#orangeGrad)">STRIKE</tspan>
+                </text>
+              </g>
+            </svg>
+            <div class="logo-sub">ТАКТИЧЕСКИЙ 3D ШУТЕР · РЕЖИМ БОМБА</div>
+          </div>
+
+          <div class="menu-panel">
+            <!-- Team Choice -->
+            <div class="menu-row">
+              <button class="team-btn team-ct active" data-team="ct">
+                <span class="team-icon">🛡</span>
+                <span class="team-meta">
+                  <b>СПЕЦНАЗ (CT)</b>
+                  <small>Обезвредить бомбу</small>
+                </span>
+              </button>
+              <button class="team-btn team-t" data-team="t">
+                <span class="team-icon">💣</span>
+                <span class="team-meta">
+                  <b>АТАКА (T)</b>
+                  <small>Установить на A</small>
+                </span>
+              </button>
+            </div>
+
+            <!-- Dual AI Difficulty Pills: Enemies & Allies -->
+            <div class="diff-block">
+              <div class="diff-line">
+                <span class="diff-lbl">Враги</span>
+                <div class="diff-row" role="group" aria-label="Сложность врагов">
+                  <button class="diff-btn" data-ai="enemy" data-diff="easy">Лёгкий</button>
+                  <button class="diff-btn active" data-ai="enemy" data-diff="normal">Средний</button>
+                  <button class="diff-btn" data-ai="enemy" data-diff="hard">Сложный</button>
+                </div>
+              </div>
+              <div class="diff-line">
+                <span class="diff-lbl">Союзники</span>
+                <div class="diff-row" role="group" aria-label="Сложность союзников">
+                  <button class="diff-btn" data-ai="ally" data-diff="easy">Лёгкий</button>
+                  <button class="diff-btn active" data-ai="ally" data-diff="normal">Средний</button>
+                  <button class="diff-btn" data-ai="ally" data-diff="hard">Сложный</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Primary CTA -->
+            <button id="btn-play" class="btn-play">
+              <span>ИГРАТЬ</span>
+              <span class="play-arrow">▶</span>
+            </button>
+
+            <!-- Secondary Menu Actions -->
+            <div class="menu-secondary">
+              <button id="btn-armory" class="sec-btn">ОРУЖИЕ</button>
+              <button id="btn-settings" class="sec-btn">НАСТРОЙКИ</button>
+              <button id="btn-guide" class="sec-btn">УПРАВЛЕНИЕ</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- In-Game HUD -->
+      <div id="hud" class="hidden">
+        <!-- Portrait gentle hint (non-blocking) -->
+        <div id="rotate-hint" class="rotate-hint">
+          <span>↻ Поверните экран горизонтально для удобства</span>
+          <button id="rotate-dismiss" type="button">✕</button>
+        </div>
+
+        <!-- Top Left: Radar Minimap -->
+        <div class="hud-minimap-wrap">
+          <canvas id="minimap-canvas" width="136" height="136"></canvas>
+          <div class="map-zone-label" id="zone-label">T SPAWN</div>
+        </div>
+
+        <!-- Top Center: Scoreboard Pill & Timer -->
+        <div class="hud-top-center">
+          <div class="score-team score-ct">
+            <div class="pips" id="pips-ct"></div>
+            <span class="score-num" id="score-ct">0</span>
+          </div>
+          <div class="timer-box" id="timer-box">
+            <div class="timer-phase" id="timer-phase">РАУНД 1</div>
+            <div class="timer-val" id="timer-val">1:45</div>
+          </div>
+          <div class="score-team score-t">
+            <span class="score-num" id="score-t">0</span>
+            <div class="pips" id="pips-t"></div>
+          </div>
+        </div>
+
+        <!-- Top Right: Controls + Kill Feed -->
+        <div class="hud-top-right">
+          <div class="hud-icon-bar">
+            <button id="btn-buy-hud" class="hud-mini-btn buy-accent" type="button">
+              <span>$</span> Магазин
+            </button>
+            <button id="btn-pause" class="hud-mini-btn" type="button" aria-label="Пауза">II</button>
+          </div>
+          <div id="kill-feed" class="kill-feed"></div>
+        </div>
+
+        <!-- Center Crosshair -->
+        <div id="crosshair" class="crosshair">
+          <i class="ch-line ch-top"></i>
+          <i class="ch-line ch-bottom"></i>
+          <i class="ch-line ch-left"></i>
+          <i class="ch-line ch-right"></i>
+          <i class="ch-dot"></i>
+          <div id="hitmarker" class="hitmarker">
+            <span></span><span></span><span></span><span></span>
+          </div>
+        </div>
+
+        <!-- Center Status / Banner (Round start, Bomb planted, Alert) -->
+        <div id="hud-banner" class="hud-banner hidden">
+          <div id="hud-banner-title" class="banner-title"></div>
+          <div id="hud-banner-sub" class="banner-sub"></div>
+        </div>
+
+        <!-- Bomb Plant / Defuse Progress Ring -->
+        <div id="bomb-progress" class="bomb-progress hidden">
+          <svg viewBox="0 0 100 100">
+            <circle cx="50" cy="50" r="42" class="bp-bg" />
+            <circle cx="50" cy="50" r="42" class="bp-fill" id="bp-fill" />
+          </svg>
+          <div class="bp-label" id="bp-label">C4</div>
+        </div>
+
+        <!-- Dead Spectator Hint -->
+        <div id="spectate-bar" class="spectate-bar hidden">
+          <span id="spectate-name">Наблюдение</span>
+          <small>Ожидайте завершения раунда</small>
+        </div>
+
+        <!-- Touch Joystick Zone (Left Half) -->
+        <div id="joy-zone" class="touch-zone joy-zone">
+          <div id="joy-base" class="joy-base hidden">
+            <div id="joy-stick" class="joy-stick"></div>
+          </div>
+        </div>
+
+        <!-- Touch Look Zone (Right Half) -->
+        <div id="look-zone" class="touch-zone look-zone"></div>
+
+        <!-- Bottom Left: HP / Armor / Cash -->
+        <div id="hud-vitals" class="hud-vitals" data-hud-label="HP / Броня / $">
+          <div class="vital-cash" id="hud-cash">$2800</div>
+          <div class="vital-row">
+            <div class="vital-item">
+              <span class="vital-icon hp-color">✚</span>
+              <span class="vital-num" id="hud-hp">100</span>
+              <div class="vital-bar"><div id="hud-hp-bar" class="hp-fill"></div></div>
+            </div>
+            <div class="vital-item">
+              <span class="vital-icon ar-color">🛡</span>
+              <span class="vital-num" id="hud-armor">100</span>
+              <div class="vital-bar"><div id="hud-armor-bar" class="ar-fill"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom Center: Weapon Slots -->
+        <div class="hud-weapons" id="hud-weapons" data-hud-label="Оружие">
+          <button class="wslot" data-slot="primary" type="button">
+            <span class="wslot-key">1</span>
+            <span class="wslot-name" id="wslot-primary">—</span>
+          </button>
+          <button class="wslot" data-slot="pistol" type="button">
+            <span class="wslot-key">2</span>
+            <span class="wslot-name" id="wslot-pistol">USP</span>
+          </button>
+          <button class="wslot" data-slot="knife" type="button">
+            <span class="wslot-key">3</span>
+            <span class="wslot-name">НОЖ</span>
+          </button>
+          <button class="wslot wslot-bomb hidden" data-slot="bomb" type="button">
+            <span class="wslot-key">4</span>
+            <span class="wslot-name">C4</span>
+          </button>
+        </div>
+
+        <!-- Right-side Touch Action Buttons -->
+        <div class="touch-actions" id="touch-actions">
+          <!-- Contextual Bomb Button (Hold to Plant / Defuse) -->
+          <button id="btn-bomb" class="action-btn btn-bomb hidden" type="button">
+            <span id="btn-bomb-icon">💣</span>
+            <small id="btn-bomb-text">УСТАНОВИТЬ</small>
+          </button>
+
+          <!-- Contextual Pickup Button -->
+          <button id="btn-pickup" class="action-btn btn-pickup hidden" type="button">
+            <span>C4</span>
+            <small>ВЗЯТЬ</small>
+          </button>
+
+          <!-- Ammo counter chip -->
+          <div class="ammo-chip" id="ammo-chip">
+            <b id="hud-ammo">30</b>
+            <span>/</span>
+            <small id="hud-reserve">90</small>
+          </div>
+
+          <button id="btn-fire" class="action-btn btn-fire" type="button" aria-label="Огонь">
+            <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2.2">
+              <circle cx="12" cy="12" r="7" />
+              <line x1="12" y1="2" x2="12" y2="7" />
+              <line x1="12" y1="17" x2="12" y2="22" />
+              <line x1="2" y1="12" x2="7" y2="12" />
+              <line x1="17" y1="12" x2="22" y2="12" />
+              <circle cx="12" cy="12" r="1.6" fill="currentColor" />
+            </svg>
+          </button>
+
+          <button id="btn-ads" class="action-btn btn-ads" type="button" aria-label="Прицел">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="8" />
+              <line x1="12" y1="4" x2="12" y2="20" />
+              <line x1="4" y1="12" x2="20" y2="12" />
+            </svg>
+          </button>
+
+          <button id="btn-reload" class="action-btn btn-reload" type="button" aria-label="Перезарядка">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+              <polyline points="21 3 21 9 15 9" />
+            </svg>
+          </button>
+
+          <button id="btn-jump" class="action-btn btn-jump" type="button" aria-label="Прыжок">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5">
+              <polyline points="6 15 12 9 18 15" />
+            </svg>
+          </button>
+
+          <button id="btn-crouch" class="action-btn btn-crouch" type="button" aria-label="Присесть">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5">
+              <polyline points="6 9 12 15 18 9" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- HUD Layout Editor Toolbar -->
+      <div id="hud-editor" class="hud-editor hidden">
+        <div class="he-top-row">
+          <div class="he-title">
+            <span class="he-dot"></span>
+            <b id="he-selected-name">ОГОНЬ</b>
+            <small>Перетаскивайте кнопки по экрану</small>
+          </div>
+          <button id="he-dock" class="he-chip" type="button" title="Переместить панель вверх/вниз">↕</button>
+        </div>
+
+        <div class="he-controls">
+          <div class="he-ctrl-group">
+            <span class="he-lbl">Размер</span>
+            <button id="he-size-minus" class="he-step" type="button">−</button>
+            <input id="he-size" type="range" min="0.6" max="1.8" step="0.02" value="1" />
+            <button id="he-size-plus" class="he-step" type="button">+</button>
+            <b id="he-size-val">100%</b>
+          </div>
+          <div class="he-ctrl-group">
+            <span class="he-lbl">Видимость</span>
+            <input id="he-opacity" type="range" min="0.35" max="1" step="0.05" value="1" />
+            <b id="he-opacity-val">100%</b>
+          </div>
+        </div>
+
+        <div class="he-actions">
+          <button id="he-reset-one" class="sec-btn" type="button">Сброс кнопки</button>
+          <button id="he-reset-all" class="sec-btn" type="button">Сброс всех</button>
+          <button id="he-cancel" class="sec-btn danger-btn" type="button">Отмена</button>
+          <button id="he-save" class="he-save-btn" type="button">Сохранить</button>
+        </div>
+      </div>
+
+      <!-- Buy Menu Modal -->
+      <div id="modal-buy" class="modal hidden">
+        <div class="modal-card modal-wide">
+          <div class="modal-head">
+            <div>
+              <h2>МАГАЗИН ОРУЖИЯ</h2>
+              <div class="buy-meta">
+                <span>Баланс: <b id="buy-cash" class="cash-text">$2800</b></span>
+                <span id="buy-phase-note">Время закупки</span>
+              </div>
+            </div>
+            <button class="modal-close" data-close="modal-buy" type="button">✕</button>
+          </div>
+          <div id="buy-grid" class="buy-grid"></div>
+        </div>
+      </div>
+
+      <!-- Armory Modal (Main Menu Preview) -->
+      <div id="modal-armory" class="modal hidden">
+        <div class="modal-card modal-wide">
+          <div class="modal-head">
+            <h2>АРСЕНАЛ LOWSTRIKE</h2>
+            <button class="modal-close" data-close="modal-armory" type="button">✕</button>
+          </div>
+          <div id="armory-grid" class="armory-grid"></div>
+        </div>
+      </div>
+
+      <!-- Settings Modal -->
+      <div id="modal-settings" class="modal hidden">
+        <div class="modal-card">
+          <div class="modal-head">
+            <h2>НАСТРОЙКИ</h2>
+            <button class="modal-close" data-close="modal-settings" type="button">✕</button>
+          </div>
+          <div class="settings-list">
+            <label class="setting-row">
+              <span>Чувствительность прицела</span>
+              <div class="setting-ctrl">
+                <input type="range" id="set-sens" min="0.4" max="2.4" step="0.1" value="1.1" />
+                <b id="val-sens">1.1</b>
+              </div>
+            </label>
+            <label class="setting-row">
+              <span>Угол обзора (FOV)</span>
+              <div class="setting-ctrl">
+                <input type="range" id="set-fov" min="65" max="90" step="1" value="76" />
+                <b id="val-fov">76°</b>
+              </div>
+            </label>
+            <label class="setting-row">
+              <span>Общий размер кнопок</span>
+              <div class="setting-ctrl">
+                <input type="range" id="set-scale" min="0.8" max="1.25" step="0.05" value="1.0" />
+                <b id="val-scale">100%</b>
+              </div>
+            </label>
+            <label class="setting-row">
+              <span>Автострельба при наведении</span>
+              <input type="checkbox" id="set-autofire" class="toggle" />
+            </label>
+            <label class="setting-row">
+              <span>Звуковые эффекты</span>
+              <input type="checkbox" id="set-sound" class="toggle" checked />
+            </label>
+            <button id="btn-edit-hud" class="btn-play small-cta" type="button" style="margin-top:4px">
+              НАСТРОИТЬ КНОПКИ (HUD)
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Touch Guide Modal -->
+      <div id="modal-guide" class="modal hidden">
+        <div class="modal-card">
+          <div class="modal-head">
+            <h2>УПРАВЛЕНИЕ</h2>
+            <button class="modal-close" data-close="modal-guide" type="button">✕</button>
+          </div>
+          <div class="guide-grid">
+            <div class="guide-item"><b>Левая часть экрана</b><span>Плавающий джойстик движения</span></div>
+            <div class="guide-item"><b>Правая часть экрана</b><span>Поворот камеры и прицеливание</span></div>
+            <div class="guide-item"><b>Кнопка ОГНЯ</b><span>Стреляйте и ведите палец для наведения</span></div>
+            <div class="guide-item"><b>Кнопка C4 / Щит</b><span>Удерживайте в зоне A для установки или разминирования</span></div>
+            <div class="guide-item"><b>Слоты 1 / 2 / 3 / 4</b><span>Быстрая смена оружия и бомбы</span></div>
+            <div class="guide-item"><b>Режим «Бомба A»</b><span>Побеждает первая команда, выигравшая 5 раундов</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pause Modal -->
+      <div id="modal-pause" class="modal hidden">
+        <div class="modal-card modal-compact">
+          <div class="modal-head">
+            <h2>ПАУЗА</h2>
+          </div>
+          <div class="pause-actions">
+            <button id="btn-resume" class="btn-play small-cta" type="button">ПРОДОЛЖИТЬ</button>
+            <button id="btn-pause-layout" class="sec-btn" type="button">РАСКЛАДКА КНОПОК</button>
+            <button id="btn-pause-settings" class="sec-btn" type="button">НАСТРОЙКИ</button>
+            <button id="btn-restart" class="sec-btn" type="button">НАЧАТЬ ЗАНОВО</button>
+            <button id="btn-menu" class="sec-btn danger-btn" type="button">ГЛАВНОЕ МЕНЮ</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Match End Modal -->
+      <div id="modal-match-end" class="modal hidden">
+        <div class="modal-card modal-wide">
+          <div class="match-end-hero">
+            <div id="end-result" class="end-result">ПОБЕДА</div>
+            <div id="end-score" class="end-score">CT 5 : 2 T</div>
+          </div>
+          <div class="end-stats-row">
+            <div><b id="end-kills">0</b><span>Убийства</span></div>
+            <div><b id="end-deaths">0</b><span>Смерти</span></div>
+            <div><b id="end-hs">0</b><span>В голову</span></div>
+            <div><b id="end-plants">0</b><span>Бомба</span></div>
+          </div>
+          <div class="end-actions">
+            <button id="btn-play-again" class="btn-play small-cta" type="button">ИГРАТЬ СНОВА</button>
+            <button id="btn-end-menu" class="sec-btn" type="button">ГЛАВНОЕ МЕНЮ</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
