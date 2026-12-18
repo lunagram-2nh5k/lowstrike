@@ -177,14 +177,47 @@ jobs:
               print("Icons generated successfully from cover.jpg")
           EOF
 
+      - name: Configure stable APK signing
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+        run: |
+          echo "$SIGNING_KEYSTORE_BASE64" | base64 --decode > android/app/lowstrike-signing.p12
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("android/app/build.gradle")
+          text = p.read_text()
+          config = '''signingConfigs {
+                  release {
+                      storeFile file("lowstrike-signing.p12")
+                      storeType "PKCS12"
+                      storePassword System.getenv("SIGNING_STORE_PASSWORD")
+                      keyAlias System.getenv("SIGNING_KEY_ALIAS")
+                      keyPassword System.getenv("SIGNING_KEY_PASSWORD")
+                  }
+              }
+          '''
+          if "signingConfigs {" not in text:
+              text = text.replace("buildTypes {", config + "buildTypes {", 1)
+          text = re.sub(r"(buildTypes\s*\{\s*release\s*\{)", r"\1\n            signingConfig signingConfigs.release", text, count=1)
+          p.write_text(text)
+          PY
+
       - name: Build APK
         working-directory: android
+        env:
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleRelease --no-daemon
 
       - name: Rename APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk LowStrike.apk
+        run: cp android/app/build/outputs/apk/release/app-release.apk LowStrike.apk
 
       - name: Upload LowStrike.apk
         uses: actions/upload-artifact@v4
