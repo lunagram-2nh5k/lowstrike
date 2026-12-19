@@ -1374,3 +1374,307 @@ body,
   grid-template-columns: 1fr 1fr;
   gap: 8px;
 }
+
+/* ====== Ranked Mode, Maps & Rank Badge ====== */
+.menu-rank-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--bg-glass);
+  border: 1.5px solid rgba(255, 255, 255, 0.2);
+  padding: 5px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+}
+.mr-icon {
+  font-size: 15px;
+  line-height: 1;
+}
+.mr-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 72px;
+}
+.mr-meta b {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  line-height: 1.05;
+}
+.mr-bar {
+  height: 4px;
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 99px;
+  overflow: hidden;
+}
+.mr-bar i {
+  display: block;
+  height: 100%;
+  background: var(--orange-bright);
+  width: 0%;
+}
+.mr-elo {
+  font-size: 11px;
+  font-weight: 900;
+  color: var(--orange-bright);
+  font-variant-numeric: tabular-nums;
+}
+
+.mode-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.mode-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 6px 4px;
+  border-radius: 9px;
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-dim);
+  cursor: pointer;
+}
+.mode-btn b {
+  font-size: 13px;
+  font-weight: 900;
+  color: #fff;
+}
+.mode-btn small {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.mode-btn.active {
+  background: linear-gradient(135deg, rgba(245, 138, 20, 0.36), rgba(205, 92, 16, 0.28));
+  border-color: var(--orange-bright);
+  color: #fff;
+  box-shadow: 0 0 12px rgba(245, 138, 20, 0.35);
+}
+
+.map-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.map-pill {
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-dim);
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  text-align: center;
+}
+.map-pill.active {
+  background: rgba(94, 160, 255, 0.24);
+  border-color: #6ab0ff;
+  color: #fff;
+}
+
+.menu-secondary.quad {
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+}
+.menu-secondary.quad .sec-btn {
+  padding: 8px 4px;
+  font-size: 10px;
+}
+
+/* ====== Custom Crosshair Modal ====== */
+.ch-preview-box {
+  position: relative;
+  height: 116px;
+  border-radius: 12px;
+  margin-bottom: 10px;
+  overflow: hidden;
+  border: 1.5px solid rgba(255, 255, 255, 0.18);
+  background:
+    linear-gradient(180deg, #5d8fd1 0%, #99bce2 52%, #d8be92 53%, #c9ab7a 100%);
+}
+.ch-preview-box.dark {
+  background: radial-gradient(circle at center, #252f42 0%, #0e131e 100%);
+}
+.ch-preview-reticle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.ch-test-btn,
+.ch-bg-btn {
+  position: absolute;
+  bottom: 8px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(12, 17, 26, 0.72);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.ch-test-btn { left: 8px; }
+.ch-bg-btn { right: 8px; }
+
+.ch-mode-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.ch-colors {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ch-swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  cursor: pointer;
+}
+.ch-swatch.active {
+  border-color: #fff;
+  transform: scale(1.14);
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.65);
+}
+
+/* ====== Ranked Ladder Modal ====== */
+.ranks-ladder {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 6px;
+}
+.rank-tile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+.rank-tile.current {
+  border-width: 1.5px;
+  background: rgba(255, 178, 41, 0.14);
+  box-shadow: 0 0 12px rgba(255, 178, 41, 0.3);
+}
+.rank-tile .rt-icon {
+  font-size: 18px;
+  width: 24px;
+  text-align: center;
+}
+.rank-tile b {
+  display: block;
+  font-size: 12px;
+}
+.rank-tile small {
+  display: block;
+  font-size: 10px;
+  color: var(--text-dim);
+}
+
+/* ====== Match End Elo Card ====== */
+.end-rank-card {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 6px 12px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1.5px solid rgba(255, 255, 255, 0.16);
+  border-radius: 12px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+}
+.erc-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.erc-icon {
+  font-size: 26px;
+}
+.erc-left b {
+  display: block;
+  font-size: 15px;
+}
+.erc-left small {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+.erc-right {
+  text-align: right;
+}
+.erc-right b {
+  display: block;
+  font-size: 16px;
+  font-weight: 900;
+}
+.elo-up { color: var(--green); }
+.elo-down { color: var(--danger); }
+.erc-right small {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+.erc-bar {
+  grid-column: 1 / -1;
+  height: 6px;
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 99px;
+  overflow: hidden;
+}
+.erc-bar i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--orange), var(--orange-bright));
+  transition: width 0.5s ease;
+}
+.erc-promo {
+  grid-column: 1 / -1;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 900;
+  color: #ffcf33;
+  letter-spacing: 0.08em;
+}
+
+/* Crosshair container centered cleanly for custom dynamic line offsets */
+.crosshair {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  z-index: 22;
+}
+.crosshair .ch-line,
+.ch-preview-reticle .ch-line {
+  position: absolute;
+}
+.crosshair .ch-dot,
+.ch-preview-reticle .ch-dot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+.hitmarker {
+  position: absolute;
+  left: -18px;
+  top: -18px;
+  width: 36px;
+  height: 36px;
+  opacity: 0;
+  transform: scale(0.85);
+  transition: opacity 0.08s, transform 0.08s;
+}

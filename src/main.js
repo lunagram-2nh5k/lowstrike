@@ -1,5 +1,8 @@
 import './styles.css';
-import { WEAPONS } from './game/constants.js';
+import { WEAPONS, GAME_MODES } from './game/constants.js';
+import { MAPS } from './game/mapData.js';
+import { RANK_TIERS, getRankFromElo } from './game/ranks.js';
+import { CrosshairManager, CROSSHAIR_COLORS } from './game/crosshair.js';
 import { LowStrikeEngine } from './game/engine.js';
 import { TouchControls } from './game/touchControls.js';
 import { HudLayoutManager } from './game/hudLayout.js';
@@ -7,6 +10,8 @@ import { HudLayoutManager } from './game/hudLayout.js';
 // Saved user preferences
 const PREFS_KEY = 'lowstrike_prefs';
 const defaultPrefs = {
+  mode: 'competitive',
+  mapId: 'dust2_comp',
   team: 'ct',
   enemyDiff: 'normal',
   allyDiff: 'normal',
@@ -82,6 +87,8 @@ function showBanner(title, sub = '', duration = 2.0) {
   bannerTimeout = setTimeout(() => hudBanner.classList.add('hidden'), duration * 1000);
 }
 
+const crosshairMgr = new CrosshairManager();
+
 // Create engine
 const engine = new LowStrikeEngine(canvas, {
   onBanner: showBanner,
@@ -122,11 +129,38 @@ const engine = new LowStrikeEngine(canvas, {
     const elRes = document.getElementById('end-result');
     elRes.textContent = res.won ? 'ПОБЕДА!' : 'ПОРАЖЕНИЕ';
     elRes.classList.toggle('defeat', !res.won);
-    document.getElementById('end-score').textContent = `CT ${res.scoreCt} : ${res.scoreT} T`;
+    document.getElementById('end-score').textContent = `${res.modeLabel || ''} · ${res.mapName || ''} · CT ${res.scoreCt} : ${res.scoreT} T`;
     document.getElementById('end-kills').textContent = res.stats.kills;
     document.getElementById('end-deaths').textContent = res.stats.deaths;
     document.getElementById('end-hs').textContent = res.stats.headshots;
     document.getElementById('end-plants').textContent = res.stats.plants;
+
+    // Populate Ranked Elo card
+    if (res.rankAfter) {
+      const rIcon = document.getElementById('end-rank-icon');
+      const rName = document.getElementById('end-rank-name');
+      const rMode = document.getElementById('end-rank-mode');
+      const rDelta = document.getElementById('end-elo-delta');
+      const rTotal = document.getElementById('end-elo-total');
+      const rBar = document.getElementById('end-elo-bar');
+      const rPromo = document.getElementById('end-promo');
+
+      rIcon.textContent = res.rankAfter.icon;
+      rIcon.style.color = res.rankAfter.color;
+      rName.textContent = res.rankAfter.name;
+      rName.style.color = res.rankAfter.color;
+      rMode.textContent = res.modeLabel || '';
+      const sign = res.eloDelta >= 0 ? '+' : '';
+      rDelta.textContent = `${sign}${res.eloDelta} ELO`;
+      rDelta.className = res.eloDelta >= 0 ? 'elo-up' : 'elo-down';
+      rTotal.textContent = res.rankAfter.nextElo
+        ? `${res.eloAfter} / ${res.rankAfter.nextElo} Elo`
+        : `${res.eloAfter} Elo (MAX)`;
+      rBar.style.width = `${res.rankAfter.progress}%`;
+      rBar.style.background = res.rankAfter.color;
+      rPromo.classList.toggle('hidden', !res.promoted);
+    }
+
     updateMenuStats();
     showModal('modal-match-end');
   },
@@ -154,9 +188,12 @@ const engine = new LowStrikeEngine(canvas, {
     document.getElementById('timer-phase').textContent = phaseMap[s.phase] || '';
     document.getElementById('timer-val').textContent = formatTime(s.timer);
 
-    // Alive pips
-    renderPips('pips-ct', s.aliveCt, 4, 'ct');
-    renderPips('pips-t', s.aliveT, 4, 't');
+    // Alive pips (dynamic per mode: 5v5, 2v2, 1v1)
+    renderPips('pips-ct', s.aliveCt, s.teamSize || 5, 'ct');
+    renderPips('pips-t', s.aliveT, s.teamSize || 5, 't');
+
+    // Dynamic crosshair expansion synced with movement/jump/spray
+    crosshairMgr.setDynamicSpread(s.dynamicSpread || 0);
 
     // Bomb contextual buttons
     if (s.canPlant) {
@@ -249,6 +286,163 @@ function syncInput() {
 }
 requestAnimationFrame(syncInput);
 
+function renderMapSelector() {
+  const modeCfg = GAME_MODES[prefs.mode] || GAME_MODES.competitive;
+  if (!modeCfg.maps.includes(prefs.mapId)) {
+    prefs.mapId = modeCfg.maps[0];
+    savePrefs(prefs);
+  }
+  const wrap = document.getElementById('map-selector');
+  if (!wrap) return;
+  wrap.innerHTML = '';
+  modeCfg.maps.forEach((mId) => {
+    const m = MAPS[mId];
+    if (!m) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `map-pill ${mId === prefs.mapId ? 'active' : ''}`;
+    btn.textContent = m.short;
+    btn.addEventListener('click', () => {
+      prefs.mapId = mId;
+      savePrefs(prefs);
+      renderMapSelector();
+    });
+    wrap.appendChild(btn);
+  });
+
+  // Update contextual labels for mode (hide ally difficulty in 1v1 duel)
+  const allyLine = document.getElementById('ally-diff-line');
+  if (allyLine) allyLine.classList.toggle('hidden', prefs.mode === 'duel');
+  const ctSub = document.getElementById('team-ct-sub');
+  const tSub = document.getElementById('team-t-sub');
+  if (prefs.mode === 'duel') {
+    if (ctSub) ctSub.textContent = '1×1 без бомбы';
+    if (tSub) tSub.textContent = '1×1 без бомбы';
+  } else if (prefs.mode === 'wingman') {
+    if (ctSub) ctSub.textContent = 'Защита точки B';
+    if (tSub) tSub.textContent = 'Атака B с мидом';
+  } else {
+    if (ctSub) ctSub.textContent = 'Защита A и B';
+    if (tSub) tSub.textContent = 'Атака A / B';
+  }
+}
+
+function updateMenuRankBadge() {
+  const rData = engine.getRankedData();
+  const slot = rData[prefs.mode] || { elo: 100 };
+  const r = getRankFromElo(slot.elo);
+  const icon = document.getElementById('mr-icon');
+  const name = document.getElementById('mr-name');
+  const elo = document.getElementById('mr-elo');
+  const fill = document.getElementById('mr-fill');
+  if (icon) { icon.textContent = r.icon; icon.style.color = r.color; }
+  if (name) { name.textContent = r.name; name.style.color = r.color; }
+  if (elo) elo.textContent = `${r.elo} Elo`;
+  if (fill) { fill.style.width = `${r.progress}%`; fill.style.background = r.color; }
+}
+
+function renderRanksModal() {
+  const rData = engine.getRankedData();
+  const sum = document.getElementById('ranks-mode-summary');
+  if (sum) {
+    sum.innerHTML = ['competitive', 'wingman', 'duel'].map((id) => {
+      const m = GAME_MODES[id];
+      const rk = getRankFromElo(rData[id]?.elo || 100);
+      return `<span>${m.short}: <b style="color:${rk.color}">${rk.name} (${rk.elo})</b></span>`;
+    }).join('');
+  }
+  const activeElo = rData[prefs.mode]?.elo || 100;
+  const activeRank = getRankFromElo(activeElo);
+  const grid = document.getElementById('ranks-ladder');
+  if (!grid) return;
+  grid.innerHTML = '';
+  [...RANK_TIERS].reverse().forEach((t) => {
+    const isCur = t.name === activeRank.name;
+    const rangeTxt = t.max === Infinity ? `${t.min}+ Elo` : `${t.min}–${t.max} Elo`;
+    const el = document.createElement('div');
+    el.className = `rank-tile ${isCur ? 'current' : ''}`;
+    if (isCur) el.style.borderColor = t.color;
+    el.innerHTML = `
+      <span class="rt-icon" style="color:${t.color}">${t.icon}</span>
+      <div>
+        <b style="color:${t.color}">${t.name}</b>
+        <small>${rangeTxt}</small>
+      </div>
+    `;
+    grid.appendChild(el);
+  });
+}
+
+// Custom Crosshair Modal bindings
+function syncCrosshairUi() {
+  const c = crosshairMgr.config;
+  document.getElementById('ch-mode-static')?.classList.toggle('active', !c.dynamic);
+  document.getElementById('ch-mode-dynamic')?.classList.toggle('active', c.dynamic);
+
+  document.getElementById('ch-len').value = c.length;
+  document.getElementById('ch-len-val').textContent = c.length;
+  document.getElementById('ch-thick').value = c.thickness;
+  document.getElementById('ch-thick-val').textContent = c.thickness;
+  document.getElementById('ch-gap').value = c.gap;
+  document.getElementById('ch-gap-val').textContent = c.gap;
+  document.getElementById('ch-dot').value = c.dotSize;
+  document.getElementById('ch-dot-val').textContent = c.dotSize === 0 ? 'Выкл' : c.dotSize;
+  document.getElementById('ch-outline').checked = !!c.outline;
+
+  const colorsEl = document.getElementById('ch-colors');
+  if (colorsEl) {
+    colorsEl.innerHTML = '';
+    CROSSHAIR_COLORS.forEach((col) => {
+      const sw = document.createElement('button');
+      sw.type = 'button';
+      sw.className = `ch-swatch ${c.color === col ? 'active' : ''}`;
+      sw.style.background = col;
+      sw.addEventListener('click', () => {
+        crosshairMgr.update({ color: col });
+        syncCrosshairUi();
+      });
+      colorsEl.appendChild(sw);
+    });
+  }
+}
+
+document.getElementById('ch-mode-static')?.addEventListener('click', () => {
+  crosshairMgr.update({ dynamic: false });
+  syncCrosshairUi();
+});
+document.getElementById('ch-mode-dynamic')?.addEventListener('click', () => {
+  crosshairMgr.update({ dynamic: true });
+  syncCrosshairUi();
+  crosshairMgr.pulsePreview();
+});
+document.getElementById('ch-len')?.addEventListener('input', (e) => {
+  crosshairMgr.update({ length: parseInt(e.target.value, 10) });
+  syncCrosshairUi();
+});
+document.getElementById('ch-thick')?.addEventListener('input', (e) => {
+  crosshairMgr.update({ thickness: parseInt(e.target.value, 10) });
+  syncCrosshairUi();
+});
+document.getElementById('ch-gap')?.addEventListener('input', (e) => {
+  crosshairMgr.update({ gap: parseInt(e.target.value, 10) });
+  syncCrosshairUi();
+});
+document.getElementById('ch-dot')?.addEventListener('input', (e) => {
+  crosshairMgr.update({ dotSize: parseInt(e.target.value, 10) });
+  syncCrosshairUi();
+});
+document.getElementById('ch-outline')?.addEventListener('change', (e) => {
+  crosshairMgr.update({ outline: e.target.checked });
+});
+document.getElementById('ch-test-btn')?.addEventListener('click', () => crosshairMgr.pulsePreview());
+document.getElementById('ch-bg-btn')?.addEventListener('click', () => {
+  document.getElementById('ch-preview-box')?.classList.toggle('dark');
+});
+document.getElementById('ch-reset')?.addEventListener('click', () => {
+  crosshairMgr.reset();
+  syncCrosshairUi();
+});
+
 // Apply initial preferences
 function applyPrefs() {
   touch.setSensitivity(prefs.sens);
@@ -266,25 +460,44 @@ function applyPrefs() {
   document.getElementById('set-autofire').checked = prefs.autoFire;
   document.getElementById('set-sound').checked = prefs.sound;
 
+  document.querySelectorAll('.mode-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.mode === prefs.mode);
+  });
   document.querySelectorAll('.team-btn').forEach((b) => {
     b.classList.toggle('active', b.dataset.team === prefs.team);
   });
-  document.querySelectorAll('.diff-btn').forEach((b) => {
+  document.querySelectorAll('.diff-btn[data-ai]').forEach((b) => {
     const target = b.dataset.ai === 'ally' ? prefs.allyDiff : prefs.enemyDiff;
     b.classList.toggle('active', b.dataset.diff === target);
   });
+  renderMapSelector();
+  updateMenuRankBadge();
 }
 
 function updateMenuStats() {
   const s = engine.getTotalStats();
   document.getElementById('stat-wins').textContent = s.wins;
   document.getElementById('stat-kills').textContent = s.kills;
+  updateMenuRankBadge();
 }
 
 applyPrefs();
+syncCrosshairUi();
 updateMenuStats();
 
 // ====== Menu Bindings ======
+document.querySelectorAll('.mode-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    prefs.mode = btn.dataset.mode;
+    const modeCfg = GAME_MODES[prefs.mode];
+    if (modeCfg && !modeCfg.maps.includes(prefs.mapId)) {
+      prefs.mapId = modeCfg.maps[0];
+    }
+    savePrefs(prefs);
+    applyPrefs();
+  });
+});
+
 document.querySelectorAll('.team-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
     prefs.team = btn.dataset.team;
@@ -293,7 +506,7 @@ document.querySelectorAll('.team-btn').forEach((btn) => {
   });
 });
 
-document.querySelectorAll('.diff-btn').forEach((btn) => {
+document.querySelectorAll('.diff-btn[data-ai]').forEach((btn) => {
   btn.addEventListener('click', () => {
     if (btn.dataset.ai === 'ally') prefs.allyDiff = btn.dataset.diff;
     else prefs.enemyDiff = btn.dataset.diff;
@@ -308,7 +521,7 @@ document.getElementById('btn-play').addEventListener('click', () => {
   mainMenu.classList.add('hidden');
   hud.classList.remove('hidden');
   touch.reset();
-  engine.startMatch(prefs.team, prefs.enemyDiff, prefs.allyDiff);
+  engine.startMatch(prefs.team, prefs.enemyDiff, prefs.allyDiff, prefs.mode, prefs.mapId);
 });
 
 // Weapon slot buttons
@@ -382,11 +595,31 @@ document.getElementById('btn-armory').addEventListener('click', () => {
   showModal('modal-armory');
 });
 
-document.getElementById('btn-settings').addEventListener('click', () => showModal('modal-settings'));
-document.getElementById('btn-pause-settings').addEventListener('click', () => showModal('modal-settings'));
-document.getElementById('btn-edit-hud').addEventListener('click', () => openHudEditor('modal-settings'));
-document.getElementById('btn-pause-layout').addEventListener('click', () => openHudEditor('modal-pause'));
-document.getElementById('btn-guide').addEventListener('click', () => showModal('modal-guide'));
+document.getElementById('btn-crosshair')?.addEventListener('click', () => {
+  syncCrosshairUi();
+  showModal('modal-crosshair');
+});
+document.getElementById('btn-settings-crosshair')?.addEventListener('click', () => {
+  syncCrosshairUi();
+  showModal('modal-crosshair');
+});
+document.getElementById('btn-pause-crosshair')?.addEventListener('click', () => {
+  syncCrosshairUi();
+  showModal('modal-crosshair');
+});
+document.getElementById('btn-ranks')?.addEventListener('click', () => {
+  renderRanksModal();
+  showModal('modal-ranks');
+});
+document.getElementById('menu-rank-pill')?.addEventListener('click', () => {
+  renderRanksModal();
+  showModal('modal-ranks');
+});
+document.getElementById('btn-settings')?.addEventListener('click', () => showModal('modal-settings'));
+document.getElementById('btn-pause-settings')?.addEventListener('click', () => showModal('modal-settings'));
+document.getElementById('btn-edit-hud')?.addEventListener('click', () => openHudEditor('modal-settings'));
+document.getElementById('btn-pause-layout')?.addEventListener('click', () => openHudEditor('modal-pause'));
+document.getElementById('btn-guide')?.addEventListener('click', () => showModal('modal-guide'));
 
 document.querySelectorAll('[data-close]').forEach((btn) => {
   btn.addEventListener('click', () => hideModal(btn.dataset.close));
@@ -432,7 +665,7 @@ document.getElementById('btn-resume').addEventListener('click', () => {
 document.getElementById('btn-restart').addEventListener('click', () => {
   hideModal('modal-pause');
   touch.reset();
-  engine.startMatch(prefs.team, prefs.enemyDiff, prefs.allyDiff);
+  engine.startMatch(prefs.team, prefs.enemyDiff, prefs.allyDiff, prefs.mode, prefs.mapId);
 });
 document.getElementById('btn-menu').addEventListener('click', () => {
   hideModal('modal-pause');
@@ -448,7 +681,7 @@ document.getElementById('btn-menu').addEventListener('click', () => {
 document.getElementById('btn-play-again').addEventListener('click', () => {
   hideModal('modal-match-end');
   touch.reset();
-  engine.startMatch(prefs.team, prefs.enemyDiff, prefs.allyDiff);
+  engine.startMatch(prefs.team, prefs.enemyDiff, prefs.allyDiff, prefs.mode, prefs.mapId);
 });
 document.getElementById('btn-end-menu').addEventListener('click', () => {
   hideModal('modal-match-end');

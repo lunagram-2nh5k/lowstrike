@@ -36,9 +36,13 @@
       <!-- Floating Low-Poly Cover Menu -->
       <div id="main-menu" class="screen">
         <div class="menu-top-bar">
-          <div class="menu-badge">
-            <span class="badge-dot"></span>
-            <span>DE_LOWDUST · БОМБА A</span>
+          <div class="menu-rank-pill" id="menu-rank-pill" title="Таблица рангов">
+            <span class="mr-icon" id="mr-icon">●</span>
+            <div class="mr-meta">
+              <b id="mr-name">Bronze 1</b>
+              <div class="mr-bar"><i id="mr-fill"></i></div>
+            </div>
+            <span class="mr-elo" id="mr-elo">100</span>
           </div>
           <div class="menu-stats" id="menu-stats">
             <span>Победы: <b id="stat-wins">0</b></span>
@@ -104,20 +108,39 @@
           </div>
 
           <div class="menu-panel">
+            <!-- Ranked Mode Selector -->
+            <div class="mode-row" role="group" aria-label="Режим игры">
+              <button class="mode-btn active" data-mode="competitive" type="button">
+                <b>5×5</b>
+                <small>Соревн.</small>
+              </button>
+              <button class="mode-btn" data-mode="wingman" type="button">
+                <b>2×2</b>
+                <small>Напарн.</small>
+              </button>
+              <button class="mode-btn" data-mode="duel" type="button">
+                <b>1×1</b>
+                <small>Дуэли</small>
+              </button>
+            </div>
+
+            <!-- Map Selector Pills (auto-filtered by mode) -->
+            <div class="map-row" id="map-selector"></div>
+
             <!-- Team Choice -->
             <div class="menu-row">
               <button class="team-btn team-ct active" data-team="ct">
                 <span class="team-icon">🛡</span>
                 <span class="team-meta">
                   <b>СПЕЦНАЗ (CT)</b>
-                  <small>Обезвредить бомбу</small>
+                  <small id="team-ct-sub">Защита A и B</small>
                 </span>
               </button>
               <button class="team-btn team-t" data-team="t">
                 <span class="team-icon">💣</span>
                 <span class="team-meta">
                   <b>АТАКА (T)</b>
-                  <small>Установить на A</small>
+                  <small id="team-t-sub">Атака A / B</small>
                 </span>
               </button>
             </div>
@@ -132,7 +155,7 @@
                   <button class="diff-btn" data-ai="enemy" data-diff="hard">Сложный</button>
                 </div>
               </div>
-              <div class="diff-line">
+              <div class="diff-line" id="ally-diff-line">
                 <span class="diff-lbl">Союзники</span>
                 <div class="diff-row" role="group" aria-label="Сложность союзников">
                   <button class="diff-btn" data-ai="ally" data-diff="easy">Лёгкий</button>
@@ -149,10 +172,11 @@
             </button>
 
             <!-- Secondary Menu Actions -->
-            <div class="menu-secondary">
+            <div class="menu-secondary quad">
+              <button id="btn-crosshair" class="sec-btn">ПРИЦЕЛ</button>
+              <button id="btn-ranks" class="sec-btn">РАНГИ</button>
               <button id="btn-armory" class="sec-btn">ОРУЖИЕ</button>
-              <button id="btn-settings" class="sec-btn">НАСТРОЙКИ</button>
-              <button id="btn-guide" class="sec-btn">УПРАВЛЕНИЕ</button>
+              <button id="btn-settings" class="sec-btn">ОПЦИИ</button>
             </div>
           </div>
         </div>
@@ -391,6 +415,84 @@
         </div>
       </div>
 
+      <!-- Custom Crosshair Modal -->
+      <div id="modal-crosshair" class="modal hidden">
+        <div class="modal-card">
+          <div class="modal-head">
+            <h2>КАСТОМНЫЙ ПРИЦЕЛ</h2>
+            <button class="modal-close" data-close="modal-crosshair" type="button">✕</button>
+          </div>
+          <div class="ch-preview-box" id="ch-preview-box">
+            <div id="ch-preview" class="ch-preview-reticle">
+              <i class="ch-line ch-top"></i>
+              <i class="ch-line ch-bottom"></i>
+              <i class="ch-line ch-left"></i>
+              <i class="ch-line ch-right"></i>
+              <i class="ch-dot"></i>
+            </div>
+            <button id="ch-test-btn" class="ch-test-btn" type="button">Тест разброса</button>
+            <button id="ch-bg-btn" class="ch-bg-btn" type="button">Фон</button>
+          </div>
+          <div class="ch-mode-row">
+            <button id="ch-mode-static" class="diff-btn" type="button">Статичный</button>
+            <button id="ch-mode-dynamic" class="diff-btn active" type="button">Динамичный</button>
+          </div>
+          <div class="settings-list">
+            <label class="setting-row">
+              <span>Длина / высота линий</span>
+              <div class="setting-ctrl">
+                <input type="range" id="ch-len" min="0" max="24" step="1" value="8" />
+                <b id="ch-len-val">8</b>
+              </div>
+            </label>
+            <label class="setting-row">
+              <span>Ширина (толщина)</span>
+              <div class="setting-ctrl">
+                <input type="range" id="ch-thick" min="1" max="8" step="1" value="2" />
+                <b id="ch-thick-val">2</b>
+              </div>
+            </label>
+            <label class="setting-row">
+              <span>Расстояние (зазор)</span>
+              <div class="setting-ctrl">
+                <input type="range" id="ch-gap" min="0" max="20" step="1" value="4" />
+                <b id="ch-gap-val">4</b>
+              </div>
+            </label>
+            <label class="setting-row">
+              <span>Размер точки</span>
+              <div class="setting-ctrl">
+                <input type="range" id="ch-dot" min="0" max="10" step="1" value="2" />
+                <b id="ch-dot-val">2</b>
+              </div>
+            </label>
+            <label class="setting-row">
+              <span>Обводка</span>
+              <input type="checkbox" id="ch-outline" class="toggle" checked />
+            </label>
+            <div class="setting-row">
+              <span>Цвет</span>
+              <div class="ch-colors" id="ch-colors"></div>
+            </div>
+            <button id="ch-reset" class="sec-btn" type="button">Сбросить прицел</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Ranked Ladder Modal -->
+      <div id="modal-ranks" class="modal hidden">
+        <div class="modal-card modal-wide">
+          <div class="modal-head">
+            <div>
+              <h2>РАНГИ LOWSTRIKE</h2>
+              <div class="buy-meta" id="ranks-mode-summary"></div>
+            </div>
+            <button class="modal-close" data-close="modal-ranks" type="button">✕</button>
+          </div>
+          <div id="ranks-ladder" class="ranks-ladder"></div>
+        </div>
+      </div>
+
       <!-- Armory Modal (Main Menu Preview) -->
       <div id="modal-armory" class="modal hidden">
         <div class="modal-card modal-wide">
@@ -439,7 +541,10 @@
               <span>Звуковые эффекты</span>
               <input type="checkbox" id="set-sound" class="toggle" checked />
             </label>
-            <button id="btn-edit-hud" class="btn-play small-cta" type="button" style="margin-top:4px">
+            <button id="btn-settings-crosshair" class="sec-btn" type="button" style="margin-top:2px">
+              КАСТОМНЫЙ ПРИЦЕЛ
+            </button>
+            <button id="btn-edit-hud" class="btn-play small-cta" type="button" style="margin-top:2px">
               НАСТРОИТЬ КНОПКИ (HUD)
             </button>
           </div>
@@ -472,6 +577,7 @@
           </div>
           <div class="pause-actions">
             <button id="btn-resume" class="btn-play small-cta" type="button">ПРОДОЛЖИТЬ</button>
+            <button id="btn-pause-crosshair" class="sec-btn" type="button">ПРИЦЕЛ</button>
             <button id="btn-pause-layout" class="sec-btn" type="button">РАСКЛАДКА КНОПОК</button>
             <button id="btn-pause-settings" class="sec-btn" type="button">НАСТРОЙКИ</button>
             <button id="btn-restart" class="sec-btn" type="button">НАЧАТЬ ЗАНОВО</button>
@@ -486,6 +592,21 @@
           <div class="match-end-hero">
             <div id="end-result" class="end-result">ПОБЕДА</div>
             <div id="end-score" class="end-score">CT 5 : 2 T</div>
+          </div>
+          <div class="end-rank-card" id="end-rank-card">
+            <div class="erc-left">
+              <span class="erc-icon" id="end-rank-icon">●</span>
+              <div>
+                <b id="end-rank-name">Bronze 1</b>
+                <small id="end-rank-mode">Соревнования 5×5</small>
+              </div>
+            </div>
+            <div class="erc-right">
+              <b id="end-elo-delta" class="elo-up">+36 ELO</b>
+              <small id="end-elo-total">136 Elo</small>
+            </div>
+            <div class="erc-bar"><i id="end-elo-bar"></i></div>
+            <div class="erc-promo hidden" id="end-promo">⬆ ПОВЫШЕНИЕ РАНГА!</div>
           </div>
           <div class="end-stats-row">
             <div><b id="end-kills">0</b><span>Убийства</span></div>

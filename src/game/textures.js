@@ -136,31 +136,37 @@ export function createCrateTexture() {
   return tex;
 }
 
-export function createSiteADecalTexture() {
+export function createSiteDecalTexture(letter = 'A', arrowDir = 'left') {
   const [c, ctx] = makeCanvas(256, 256);
   ctx.clearRect(0, 0, 256, 256);
 
-  // Spray painted red "A ←" matching the cover artwork
   ctx.save();
-  ctx.fillStyle = '#a82c26';
+  ctx.fillStyle = letter === 'B' ? '#b83226' : '#a82c26';
   ctx.shadowColor = 'rgba(120,25,20,0.45)';
   ctx.shadowBlur = 6;
   ctx.font = 'bold 148px Arial, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('A', 132, 102);
+  ctx.fillText(letter, 128, 102);
 
-  // Hand-drawn spray arrow pointing left
-  ctx.strokeStyle = '#a82c26';
+  ctx.strokeStyle = letter === 'B' ? '#b83226' : '#a82c26';
   ctx.lineWidth = 16;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   ctx.beginPath();
-  ctx.moveTo(195, 186);
-  ctx.lineTo(66, 186);
-  ctx.moveTo(106, 152);
-  ctx.lineTo(62, 186);
-  ctx.lineTo(106, 220);
+  if (arrowDir === 'right') {
+    ctx.moveTo(62, 186);
+    ctx.lineTo(192, 186);
+    ctx.moveTo(152, 152);
+    ctx.lineTo(196, 186);
+    ctx.lineTo(152, 220);
+  } else {
+    ctx.moveTo(195, 186);
+    ctx.lineTo(66, 186);
+    ctx.moveTo(106, 152);
+    ctx.lineTo(62, 186);
+    ctx.lineTo(106, 220);
+  }
   ctx.stroke();
   ctx.restore();
 
@@ -169,24 +175,29 @@ export function createSiteADecalTexture() {
   return tex;
 }
 
-export function createBombZoneTexture() {
+export function createSiteADecalTexture() {
+  return createSiteDecalTexture('A', 'left');
+}
+
+export function createBombZoneTexture(letter = 'A') {
   const [c, ctx] = makeCanvas(256, 256);
   ctx.clearRect(0, 0, 256, 256);
 
-  ctx.strokeStyle = 'rgba(220, 62, 34, 0.85)';
+  const isB = letter === 'B';
+  ctx.strokeStyle = isB ? 'rgba(235, 92, 34, 0.88)' : 'rgba(220, 62, 34, 0.88)';
   ctx.lineWidth = 12;
   ctx.setLineDash([28, 16]);
   ctx.strokeRect(14, 14, 228, 228);
   ctx.setLineDash([]);
 
-  ctx.fillStyle = 'rgba(220, 62, 34, 0.14)';
+  ctx.fillStyle = isB ? 'rgba(235, 92, 34, 0.15)' : 'rgba(220, 62, 34, 0.15)';
   ctx.fillRect(20, 20, 216, 216);
 
-  ctx.fillStyle = 'rgba(205, 48, 28, 0.82)';
+  ctx.fillStyle = isB ? 'rgba(225, 76, 28, 0.86)' : 'rgba(205, 48, 28, 0.86)';
   ctx.font = '900 120px Arial Black, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('A', 128, 132);
+  ctx.fillText(letter, 128, 132);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;

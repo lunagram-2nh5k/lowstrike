@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   GAME_CONFIG,
+  GAME_MODES,
   TEAMS,
   DIFFICULTY,
   WEAPONS,
@@ -8,14 +9,19 @@ import {
 } from './constants.js';
 import { SoundEngine } from './audio.js';
 import {
+  MAPS,
   buildMap,
-  SITE_A,
-  SPAWNS,
-  WAYPOINT_MAP,
   findWaypointPath,
   nearestWaypoint,
   getZoneName
 } from './mapData.js';
+import {
+  loadRankedData,
+  saveRankedData,
+  getRankFromElo,
+  computeEloDelta,
+  clampElo
+} from './ranks.js';
 import {
   createOperatorMesh,
   createViewModel,
@@ -53,10 +59,13 @@ export class LowStrikeEngine {
     this.gameScene.fog = new THREE.Fog(0xdcc9a5, 36, 120);
     this.camera = new THREE.PerspectiveCamera(76, 16 / 9, 0.08, 220);
     this.gameScene.add(this.camera);
-    this._setupLights(this.gameScene, 34);
-    const built = buildMap(this.gameScene);
+    this._setupLights(this.gameScene, 36);
+    const built = buildMap(this.gameScene, 'dust2_comp');
+    this.mapGroup = built.mapGroup;
     this.colliders = built.colliders;
     this.shootMeshes = built.shootMeshes;
+    this.mapDef = built.mapDef;
+    this.wpMap = Object.fromEntries(this.mapDef.waypoints.map((w) => [w.id, w]));
 
     // Viewmodel attached to player camera
     this.viewModel = createViewModel('ct');
@@ -94,11 +103,16 @@ export class LowStrikeEngine {
 
     // Mode & Settings
     this.mode = 'menu'; // 'menu' | 'playing' | 'paused'
+    this.modeId = 'competitive';
+    this.mapId = 'dust2_comp';
     this.playerTeam = 'ct';
     this.enemyDiffId = 'normal';
     this.allyDiffId = 'normal';
     this.baseFov = 76;
     this.autoFire = false;
+    this.plantedSite = null;
+    this.rankedData = loadRankedData();
+    this.minimap?.setMap(this.mapDef);
 
     // Input state
     this.input = {
@@ -142,6 +156,9 @@ export class LowStrikeEngine {
       ads: false,
       recoilPitch: 0,
       recoilYaw: 0,
+      sprayIndex: 0,
+      sprayResetTimer: 0,
+      dynamicSpread: 0,
       fireCooldown: 0,
       reloadTimer: 0,
       muzzleTimer: 0,
@@ -259,9 +276,34 @@ export class LowStrikeEngine {
     return DIFFICULTY[id] || DIFFICULTY.normal;
   }
 
+  getRankedData() {
+    return this.rankedData;
+  }
+
+  _loadMap(mapId) {
+    if (this.mapGroup) {
+      this.gameScene.remove(this.mapGroup);
+      this.mapGroup = null;
+    }
+    const built = buildMap(this.gameScene, mapId);
+    this.mapGroup = built.mapGroup;
+    this.colliders = built.colliders;
+    this.shootMeshes = built.shootMeshes;
+    this.mapDef = built.mapDef;
+    this.mapId = this.mapDef.id;
+    this.wpMap = Object.fromEntries(this.mapDef.waypoints.map((w) => [w.id, w]));
+    this.gameScene.fog.color.setHex(this.mapDef.theme === 'mirage' ? 0xe7c6aa : 0xdcc9a5);
+    this.minimap?.setMap(this.mapDef);
+  }
+
   // --- Match Flow ---
-  startMatch(teamId, enemyDiffId, allyDiffId = enemyDiffId) {
+  startMatch(teamId, enemyDiffId, allyDiffId = enemyDiffId, modeId = this.modeId, mapId = this.mapId) {
     this.sound.unlock();
+    this.modeId = GAME_MODES[modeId] ? modeId : 'competitive';
+    const modeCfg = GAME_MODES[this.modeId];
+    const chosenMap = modeCfg.maps.includes(mapId) ? mapId : modeCfg.maps[0];
+    this._loadMap(chosenMap);
+
     this.playerTeam = teamId;
     this.enemyDiffId = DIFFICULTY[enemyDiffId] ? enemyDiffId : 'normal';
     this.allyDiffId = DIFFICULTY[allyDiffId] ? allyDiffId : 'normal';
@@ -270,7 +312,7 @@ export class LowStrikeEngine {
     this.matchStats = { kills: 0, deaths: 0, headshots: 0, plants: 0 };
 
     this.player.team = teamId;
-    this.player.cash = GAME_CONFIG.startCash;
+    this.player.cash = modeCfg.startCash;
     this.player.hasDefuseKit = false;
     this.player.armor = 100;
     this.player.slots = {
@@ -328,34 +370,41 @@ export class LowStrikeEngine {
   }
 
   _startRound() {
+    const modeCfg = GAME_MODES[this.modeId] || GAME_MODES.competitive;
     this._clearFx();
     this._clearBots();
-    this.bombState = 'carried';
+    this.bombState = modeCfg.hasBomb ? 'carried' : 'none';
+    this.plantedSite = null;
     this.bombTimer = GAME_CONFIG.bombTime;
     this.bombBeepAccum = 0;
     this.bombMesh.visible = false;
     this.bombGlowRing.visible = false;
     this.spectateTarget = null;
     this.phase = 'buy';
-    this.phaseTimer = GAME_CONFIG.buyTime;
+    this.phaseTimer = modeCfg.buyTime;
 
     // Reset player
-    const pSpawnList = SPAWNS[this.playerTeam];
+    const pSpawnList = this.mapDef.spawns[this.playerTeam];
     const pSpawn = pSpawnList[0];
     this.player.pos.set(pSpawn.x, 0, pSpawn.z);
     this.player.vel.set(0, 0, 0);
     this.player.yaw = pSpawn.yaw;
     this.player.pitch = 0;
     this.player.hp = 100;
-    if (this.player.armor < 50) this.player.armor = 0;
+    if (this.player.armor < 50 || this.modeId === 'duel') this.player.armor = this.modeId === 'duel' ? 100 : 0;
     this.player.alive = true;
     this.player.onGround = true;
     this.player.ads = false;
     this.player.reloadTimer = 0;
     this.player.fireCooldown = 0;
+    this.player.recoilPitch = 0;
+    this.player.recoilYaw = 0;
+    this.player.sprayIndex = 0;
+    this.player.sprayResetTimer = 0;
+    this.player.dynamicSpread = 0;
     this.player.plantProgress = 0;
     this.player.defuseProgress = 0;
-    this.player.hasBomb = this.playerTeam === 't';
+    this.player.hasBomb = modeCfg.hasBomb && this.playerTeam === 't';
     this.player.slots.bomb = this.player.hasBomb ? 'bomb' : null;
     this.player.slots.pistol = this.playerTeam === 'ct' ? 'usp' : 'glock';
     this._resetAmmoForPlayer();
@@ -366,7 +415,7 @@ export class LowStrikeEngine {
     this.camera.fov = this.baseFov;
     this.camera.updateProjectionMatrix();
 
-    // Build bots
+    // Build bots according to active mode team size (5v5, 2v2, or 1v1)
     this.operators = [
       {
         isPlayer: true,
@@ -380,11 +429,11 @@ export class LowStrikeEngine {
     ];
 
     ['ct', 't'].forEach((teamId) => {
-      const spList = SPAWNS[teamId];
+      const spList = this.mapDef.spawns[teamId];
       const names = [...TEAMS[teamId].names];
       const startIdx = teamId === this.playerTeam ? 1 : 0;
       const diff = DIFFICULTY[teamId === this.playerTeam ? this.allyDiffId : this.enemyDiffId];
-      for (let i = startIdx; i < GAME_CONFIG.teamSize; i++) {
+      for (let i = startIdx; i < modeCfg.teamSize; i++) {
         const sp = spList[i % spList.length];
         const meshObj = createOperatorMesh(teamId, true);
         const wId = this._pickBotWeapon(teamId);
@@ -435,32 +484,51 @@ export class LowStrikeEngine {
       }
     });
 
-    // Assign C4 carrier on T side
-    if (this.playerTeam === 't') {
-      this.bombCarrier = this.operators[0];
-    } else {
-      const tBots = this.bots.filter((b) => b.team === 't');
-      if (tBots.length > 0) {
-        const carrier = tBots[0];
-        carrier.hasBomb = true;
-        this.bombCarrier = carrier;
+    // Assign C4 carrier on T side (only in bomb modes)
+    if (modeCfg.hasBomb) {
+      if (this.playerTeam === 't') {
+        this.bombCarrier = this.operators[0];
+      } else {
+        const tBots = this.bots.filter((b) => b.team === 't');
+        if (tBots.length > 0) {
+          const carrier = tBots[0];
+          carrier.hasBomb = true;
+          this.bombCarrier = carrier;
+        }
       }
+    } else {
+      this.bombCarrier = null;
     }
 
     // Assign initial bot tactical paths
+    const sitePick = this.mapDef.sites.length
+      ? this.mapDef.sites[Math.floor(Math.random() * this.mapDef.sites.length)].id
+      : null;
     for (const bot of this.bots) {
-      this._assignInitialBotPath(bot);
+      this._assignInitialBotPath(bot, sitePick);
     }
 
+    const objectiveHint = !modeCfg.hasBomb
+      ? 'Дуэль 1×1 · Устраните соперника'
+      : this.mapDef.sites.length === 2
+        ? (this.playerTeam === 't' ? 'Установите бомбу C4 на точку A или B' : 'Защитите точки A и B')
+        : (this.playerTeam === 't' ? `Установите бомбу C4 на точку ${this.mapDef.sites[0].id}` : `Защитите точку ${this.mapDef.sites[0].id}`);
+
     this.ui.onBanner?.(
-      `РАУНД ${this.roundNum}`,
-      this.playerTeam === 't' ? 'Установите бомбу C4 на точке A' : 'Защитите точку A от атаки',
-      2.4
+      `РАУНД ${this.roundNum} · ${this.mapDef.name.toUpperCase()}`,
+      objectiveHint,
+      2.3
     );
     this.ui.onKillFeedClear?.();
   }
 
   _pickBotWeapon(teamId) {
+    if (this.modeId === 'duel') {
+      const r = Math.random();
+      if (r < 0.42) return teamId === 'ct' ? 'm4a1' : 'ak47';
+      if (r < 0.68) return 'deagle';
+      return 'mp5';
+    }
     const r = Math.random();
     if (this.roundNum === 1) {
       if (r < 0.45) return 'mp5';
@@ -471,23 +539,33 @@ export class LowStrikeEngine {
     return 'deagle';
   }
 
-  _assignInitialBotPath(bot) {
-    const startWp = nearestWaypoint(bot.pos.x, bot.pos.z).id;
-    if (bot.team === 't') {
-      let goal = 'site_a_center';
-      if (bot.lane === 'long') goal = 'long_exit';
-      else if (bot.lane === 'west') goal = 'site_a_west';
-      else goal = 'site_a_south';
-      // Pick distinct waypoint to spread team naturally
-      const via = bot.lane === 'long' ? 'long_mid' : bot.lane === 'west' ? 'west_mid' : 'mid_s';
-      const p1 = findWaypointPath(startWp, via);
-      const p2 = findWaypointPath(via, goal).slice(1);
-      bot.path = [...p1, ...p2];
-    } else {
-      const defendGoals = ['site_a_center', 'site_a_east', 'site_a_north', 'site_a_west'];
-      const goal = defendGoals[Math.floor(Math.random() * defendGoals.length)];
-      bot.path = findWaypointPath(startWp, goal);
+  _assignInitialBotPath(bot, targetSiteId = null) {
+    const startWp = nearestWaypoint(bot.pos.x, bot.pos.z, this.mapDef.waypoints).id;
+    const sites = this.mapDef.sites;
+    if (!sites || sites.length === 0) {
+      // Duel 1v1: push through flanking lanes to opponent spawn
+      const oppSp = this.mapDef.spawns[bot.team === 'ct' ? 't' : 'ct'][0];
+      const goalWp = nearestWaypoint(oppSp.x, oppSp.z, this.mapDef.waypoints).id;
+      const midWps = this.mapDef.waypoints.filter((w) => w.id.startsWith('m_'));
+      if (midWps.length > 0) {
+        const via = midWps[Math.floor(Math.random() * midWps.length)].id;
+        bot.path = [
+          ...findWaypointPath(startWp, via, this.wpMap),
+          ...findWaypointPath(via, goalWp, this.wpMap).slice(1)
+        ];
+      } else {
+        bot.path = findWaypointPath(startWp, goalWp, this.wpMap);
+      }
+      bot.pathIdx = 0;
+      return;
     }
+
+    const site =
+      bot.team === 't' && targetSiteId
+        ? sites.find((s) => s.id === targetSiteId) || sites[0]
+        : sites[Math.floor(Math.random() * sites.length)];
+    const goalWp = nearestWaypoint(site.center.x, site.center.z, this.mapDef.waypoints).id;
+    bot.path = findWaypointPath(startWp, goalWp, this.wpMap);
     bot.pathIdx = 0;
   }
 
@@ -680,13 +758,14 @@ export class LowStrikeEngine {
   }
 
   _updatePhase(dt) {
+    const modeCfg = GAME_MODES[this.modeId] || GAME_MODES.competitive;
     if (this.phase === 'buy') {
       this.phaseTimer -= dt;
       if (this.phaseTimer <= 0) {
         this.phase = 'live';
-        this.phaseTimer = GAME_CONFIG.roundTime;
+        this.phaseTimer = modeCfg.roundTime;
         this.ui.onBuyPhaseEnd?.();
-        this.ui.onBanner?.('В БОЙ!', 'Действуйте тактически', 1.4);
+        this.ui.onBanner?.('В БОЙ!', modeCfg.hasBomb ? 'Действуйте тактически' : 'Дуэль 1×1 началась!', 1.3);
       }
     } else if (this.phase === 'live') {
       this.phaseTimer -= dt;
@@ -696,18 +775,48 @@ export class LowStrikeEngine {
     } else if (this.phase === 'postRound') {
       this.phaseTimer -= dt;
       if (this.phaseTimer <= 0) {
-        if (this.score.ct >= GAME_CONFIG.roundsToWin || this.score.t >= GAME_CONFIG.roundsToWin) {
+        if (this.score.ct >= modeCfg.roundsToWin || this.score.t >= modeCfg.roundsToWin) {
           this.phase = 'matchEnd';
           const won =
-            (this.playerTeam === 'ct' && this.score.ct >= GAME_CONFIG.roundsToWin) ||
-            (this.playerTeam === 't' && this.score.t >= GAME_CONFIG.roundsToWin);
+            (this.playerTeam === 'ct' && this.score.ct >= modeCfg.roundsToWin) ||
+            (this.playerTeam === 't' && this.score.t >= modeCfg.roundsToWin);
           if (won) this.totalStats.wins++;
           this._saveStats();
+
+          // Update Ranked Elo for the current mode!
+          const slot = this.rankedData[this.modeId] || { elo: 100, wins: 0, losses: 0 };
+          const eloBefore = slot.elo;
+          const rankBefore = getRankFromElo(eloBefore);
+          const rawDelta = computeEloDelta({
+            won,
+            mode: this.modeId,
+            kills: this.matchStats.kills,
+            deaths: this.matchStats.deaths,
+            headshots: this.matchStats.headshots,
+            enemyDiff: this.enemyDiffId
+          });
+          const eloAfter = clampElo(eloBefore + rawDelta);
+          const rankAfter = getRankFromElo(eloAfter);
+          slot.elo = eloAfter;
+          if (won) slot.wins = (slot.wins || 0) + 1;
+          else slot.losses = (slot.losses || 0) + 1;
+          this.rankedData[this.modeId] = slot;
+          saveRankedData(this.rankedData);
+
           this.ui.onMatchEnd?.({
             won,
+            modeId: this.modeId,
+            modeLabel: `${modeCfg.label} ${modeCfg.short}`,
+            mapName: this.mapDef.name,
             scoreCt: this.score.ct,
             scoreT: this.score.t,
-            stats: this.matchStats
+            stats: this.matchStats,
+            eloBefore,
+            eloAfter,
+            eloDelta: eloAfter - eloBefore,
+            rankBefore,
+            rankAfter,
+            promoted: rankAfter.min > rankBefore.min
           });
         } else {
           this.roundNum++;
@@ -807,9 +916,25 @@ export class LowStrikeEngine {
       p.onGround = grounded;
     });
 
-    // Recoil recovery
-    p.recoilPitch *= Math.max(0, 1 - dt * 10);
-    p.recoilYaw *= Math.max(0, 1 - dt * 10);
+    // CS2-style recoil & spray recovery
+    p.recoilPitch *= Math.max(0, 1 - dt * 8.5);
+    p.recoilYaw *= Math.max(0, 1 - dt * 9.0);
+    if (p.sprayResetTimer > 0) {
+      p.sprayResetTimer -= dt;
+      if (p.sprayResetTimer <= 0) p.sprayIndex = 0;
+    } else if (p.sprayIndex > 0) {
+      p.sprayIndex = Math.max(0, p.sprayIndex - dt * 16);
+    }
+
+    // Dynamic crosshair spread metric (0 when still & accurate, rises on move/jump/spray)
+    const curSpeedNorm = Math.min(1, Math.hypot(p.vel.x, p.vel.z) / GAME_CONFIG.moveSpeed);
+    const jumpFactor = p.onGround ? 0 : 0.75;
+    const sprayFactor = Math.min(1, p.sprayIndex / 8) * 0.72;
+    const crouchMult = this.input.crouched ? 0.62 : 1.0;
+    const adsMult = p.ads ? 0.4 : 1.0;
+    const targetDyn = (curSpeedNorm * 0.55 + jumpFactor + sprayFactor) * crouchMult * adsMult;
+    p.dynamicSpread += (targetDyn - p.dynamicSpread) * Math.min(1, dt * 15);
+
     p.fireCooldown = Math.max(0, p.fireCooldown - dt);
     p.muzzleTimer = Math.max(0, p.muzzleTimer - dt);
     p.shake = Math.max(0, p.shake - dt * 4.5);
@@ -858,8 +983,8 @@ export class LowStrikeEngine {
 
   _updatePlayerBombAction(dt) {
     const p = this.player;
-    const inSiteA = this._isInSiteA(p.pos.x, p.pos.z);
-    const canPlant = p.team === 't' && p.hasBomb && inSiteA && this.bombState === 'carried' && (this.phase === 'live' || this.phase === 'buy');
+    const site = this._getSiteAt(p.pos.x, p.pos.z);
+    const canPlant = p.team === 't' && p.hasBomb && !!site && this.bombState === 'carried' && (this.phase === 'live' || this.phase === 'buy');
     const canDefuse = p.team === 'ct' && this.bombState === 'planted' && p.pos.distanceTo(this.bombPos) < 2.8;
 
     if (this.input.bombHolding && canPlant) {
@@ -867,7 +992,7 @@ export class LowStrikeEngine {
       if (Math.random() < dt * 3.5) this.sound.playBombBeep(0.15);
       if (p.plantProgress >= 1) {
         p.plantProgress = 0;
-        this._plantBomb(p.pos.x, p.pos.z, this.operators[0]);
+        this._plantBomb(p.pos.x, p.pos.z, this.operators[0], site.id);
       }
     } else {
       p.plantProgress = 0;
@@ -928,17 +1053,33 @@ export class LowStrikeEngine {
     p.shake = Math.min(1.0, p.shake + (w.id === 'awp' ? 0.9 : 0.25));
     this.sound.playShot(w.id, 0.95);
 
-    // Recoil kick
-    p.recoilPitch += w.recoilPitch * (p.ads ? 0.55 : 1.0);
-    p.recoilYaw += (Math.random() - 0.5) * w.recoilYaw * 2;
+    // CS2-style simple upward spray + slight horizontal sway
+    const shotIdx = Math.floor(p.sprayIndex);
+    p.sprayIndex = Math.min(20, p.sprayIndex + 1);
+    p.sprayResetTimer = w.auto ? 0.28 : 0.36;
+
+    const climb = w.sprayClimb || 0.015;
+    const maxClimb = w.sprayMax || 0.11;
+    const swayAmp = w.spraySway || 0.02;
+    const adsScale = p.ads ? 0.52 : 1.0;
+    const crouchScale = this.input.crouched ? 0.7 : 1.0;
+
+    // Bullets climb upward on shots 2..8, then sway slightly left-right like CS2!
+    const upBias = Math.min(maxClimb, shotIdx * climb) * adsScale * crouchScale;
+    const sideWave = shotIdx >= 5 ? Math.sin((shotIdx - 4) * 0.95) * swayAmp * adsScale * crouchScale : 0;
+
+    // Slight visual camera kick upward
+    p.recoilPitch = Math.min(0.14, p.recoilPitch + w.recoilPitch * adsScale * crouchScale);
+    p.recoilYaw += (Math.random() - 0.5) * w.recoilYaw * 1.4 * adsScale + sideWave * 0.25;
     this.viewModel.gunHolder.position.z = 0.095;
 
-    // Spread calc
+    // Random inaccuracy on top of spray bias (1st shot crisp, moving/jumping wide)
     const speed = Math.hypot(p.vel.x, p.vel.z);
-    const spreadBase = speed > 1.2 ? w.moveSpread : w.spread;
-    const spread = spreadBase * (p.ads ? 0.35 : 1.0) * (this.input.crouched ? 0.72 : 1.0);
-    const sx = (Math.random() - 0.5) * spread * 2;
-    const sy = (Math.random() - 0.5) * spread * 2;
+    const jumpPenalty = p.onGround ? 0 : 0.065;
+    const spreadBase = (speed > 1.2 ? w.moveSpread : w.spread) + jumpPenalty;
+    const spread = spreadBase * (p.ads ? 0.38 : 1.0) * crouchScale;
+    const sx = sideWave + (Math.random() - 0.5) * spread * 2;
+    const sy = upBias + (Math.random() - 0.5) * spread * 1.6;
 
     this.raycaster.setFromCamera(new THREE.Vector2(sx, sy), this.camera);
     this.raycaster.far = w.range;
@@ -1208,15 +1349,16 @@ export class LowStrikeEngine {
       }
     }
 
-    // 2. T carrier plants on Site A
-    if (bot.team === 't' && bot.hasBomb && this.bombState === 'carried' && this._isInSiteA(bot.pos.x, bot.pos.z)) {
+    // 2. T carrier plants on active Site (A or B)
+    const plantSite = bot.team === 't' && bot.hasBomb && this.bombState === 'carried' ? this._getSiteAt(bot.pos.x, bot.pos.z) : null;
+    if (plantSite) {
       if (this.phase === 'buy') return;
       bot.planting = true;
       bot.actionTimer += dt;
       if (bot.actionTimer >= GAME_CONFIG.plantTime) {
         bot.actionTimer = 0;
         bot.planting = false;
-        this._plantBomb(bot.pos.x, bot.pos.z, bot);
+        this._plantBomb(bot.pos.x, bot.pos.z, bot, plantSite.id);
       }
       return;
     }
@@ -1256,7 +1398,7 @@ export class LowStrikeEngine {
 
     // 5. Follow waypoint path cleanly
     if (bot.path && bot.pathIdx < bot.path.length) {
-      const wp = WAYPOINT_MAP[bot.path[bot.pathIdx]];
+      const wp = this.wpMap[bot.path[bot.pathIdx]];
       if (wp) {
         const d = Math.hypot(wp.x - bot.pos.x, wp.z - bot.pos.z);
         if (d < 1.35) {
@@ -1266,12 +1408,10 @@ export class LowStrikeEngine {
         }
       }
     } else {
-      const goals = this.bombState === 'planted'
-        ? ['site_a_center', 'site_a_east', 'site_a_north', 'site_a_west', 'site_a_south']
-        : ['site_a_center', 'site_a_south', 'site_a_east', 'site_a_west_n', 'site_a_north'];
-      const start = nearestWaypoint(bot.pos.x, bot.pos.z).id;
-      const pick = goals[Math.floor(Math.random() * goals.length)];
-      bot.path = findWaypointPath(start, pick);
+      const start = nearestWaypoint(bot.pos.x, bot.pos.z, this.mapDef.waypoints).id;
+      const wps = this.mapDef.waypoints;
+      const pick = wps[Math.floor(Math.random() * wps.length)].id;
+      bot.path = findWaypointPath(start, pick, this.wpMap);
       bot.pathIdx = 0;
     }
   }
@@ -1283,14 +1423,14 @@ export class LowStrikeEngine {
       this._botSteerSmart(bot, tx, tz, speed, dt, turnRate);
       return;
     }
-    const goalWp = nearestWaypoint(tx, tz).id;
+    const goalWp = nearestWaypoint(tx, tz, this.mapDef.waypoints).id;
     const lastGoal = bot.path.length ? bot.path[bot.path.length - 1] : null;
     if (lastGoal !== goalWp || bot.pathIdx >= bot.path.length) {
-      const startWp = nearestWaypoint(bot.pos.x, bot.pos.z).id;
-      bot.path = findWaypointPath(startWp, goalWp);
+      const startWp = nearestWaypoint(bot.pos.x, bot.pos.z, this.mapDef.waypoints).id;
+      bot.path = findWaypointPath(startWp, goalWp, this.wpMap);
       bot.pathIdx = 0;
     }
-    const wp = WAYPOINT_MAP[bot.path[bot.pathIdx]];
+    const wp = this.wpMap[bot.path[bot.pathIdx]];
     if (wp) {
       if (Math.hypot(wp.x - bot.pos.x, wp.z - bot.pos.z) < 1.35) bot.pathIdx++;
       else this._botSteerSmart(bot, wp.x, wp.z, speed, dt, turnRate);
@@ -1328,9 +1468,12 @@ export class LowStrikeEngine {
       if (moved < 0.32) {
         bot.unstuckDir = Math.random() > 0.5 ? 1 : -1;
         bot.unstuckTimer = 0.42;
-        const start = nearestWaypoint(bot.pos.x, bot.pos.z).id;
-        const goal = bot.path.length ? bot.path[bot.path.length - 1] : 'site_a_center';
-        bot.path = findWaypointPath(start, goal);
+        const start = nearestWaypoint(bot.pos.x, bot.pos.z, this.mapDef.waypoints).id;
+        const fallbackGoal = this.mapDef.waypoints[0].id;
+        const goal = bot.path.length && this.wpMap[bot.path[bot.path.length - 1]]
+          ? bot.path[bot.path.length - 1]
+          : fallbackGoal;
+        bot.path = findWaypointPath(start, goal, this.wpMap);
         bot.pathIdx = Math.min(1, bot.path.length - 1);
       }
     }
@@ -1394,9 +1537,12 @@ export class LowStrikeEngine {
     }
   }
 
-  // --- Bomb Logic ---
-  _isInSiteA(x, z) {
-    return x >= SITE_A.minX && x <= SITE_A.maxX && z >= SITE_A.minZ && z <= SITE_A.maxZ;
+  // --- Bomb Logic (Multi-site A & B support) ---
+  _getSiteAt(x, z) {
+    for (const s of this.mapDef.sites || []) {
+      if (x >= s.minX && x <= s.maxX && z >= s.minZ && z <= s.maxZ) return s;
+    }
+    return null;
   }
 
   _dropBomb(x, z) {
@@ -1409,8 +1555,9 @@ export class LowStrikeEngine {
     this.bombGlowRing.visible = true;
   }
 
-  _plantBomb(x, z, planter) {
+  _plantBomb(x, z, planter, siteId = 'A') {
     this.bombState = 'planted';
+    this.plantedSite = siteId;
     this.phase = 'planted';
     this.bombTimer = GAME_CONFIG.bombTime;
     this.bombBeepAccum = 0;
@@ -1430,7 +1577,7 @@ export class LowStrikeEngine {
     this.bombGlowRing.position.set(x, 0.05, z);
     this.bombGlowRing.visible = true;
     this.sound.playBombPlant();
-    this.ui.onBanner?.('БОМБА УСТАНОВЛЕНА!', '35 сек. до взрыва на точке A', 2.4);
+    this.ui.onBanner?.('БОМБА УСТАНОВЛЕНА!', `35 сек. до взрыва на точке ${siteId}`, 2.4);
   }
 
   _defuseBomb(defuser) {
@@ -1544,8 +1691,9 @@ export class LowStrikeEngine {
     }
 
     // Clamp to playable map perimeter
-    pos.x = Math.max(-25.3, Math.min(25.3, pos.x));
-    pos.z = Math.max(-25.3, Math.min(25.3, pos.z));
+    const b = this.mapDef.bounds;
+    pos.x = Math.max(b.minX + 0.7, Math.min(b.maxX - 0.7, pos.x));
+    pos.z = Math.max(b.minZ + 0.7, Math.min(b.maxZ - 0.7, pos.z));
   }
 
   _collidesAt(x, y, z, radius, height) {
@@ -1658,8 +1806,9 @@ export class LowStrikeEngine {
     const w = this.getActiveWeapon();
     const st = p.ammo[w.id] || { mag: 0, reserve: 0 };
 
-    const inSiteA = this._isInSiteA(p.pos.x, p.pos.z);
-    const canPlant = p.alive && p.team === 't' && p.hasBomb && inSiteA && this.bombState === 'carried' && (this.phase === 'live' || this.phase === 'buy');
+    const siteAt = this._getSiteAt(p.pos.x, p.pos.z);
+    const modeCfg = GAME_MODES[this.modeId] || GAME_MODES.competitive;
+    const canPlant = p.alive && p.team === 't' && p.hasBomb && !!siteAt && this.bombState === 'carried' && (this.phase === 'live' || this.phase === 'buy');
     const canDefuse = p.alive && p.team === 'ct' && this.bombState === 'planted' && p.pos.distanceTo(this.bombPos) < 2.8;
     const canPickup = p.alive && p.team === 't' && this.bombState === 'dropped' && p.pos.distanceTo(this.bombPos) < 2.8;
 
@@ -1676,17 +1825,20 @@ export class LowStrikeEngine {
       scoreT: this.score.t,
       aliveCt: this.operators.filter((o) => o.alive && o.team === 'ct').length,
       aliveT: this.operators.filter((o) => o.alive && o.team === 't').length,
+      teamSize: modeCfg.teamSize,
       roundNum: this.roundNum,
       phase: this.phase,
       timer: this.phase === 'planted' ? this.bombTimer : this.phaseTimer,
-      zone: getZoneName(p.pos.x, p.pos.z),
+      zone: getZoneName(p.pos.x, p.pos.z, this.mapDef),
       bombState: this.bombState,
+      plantedSite: this.plantedSite,
       canPlant,
       canDefuse,
       canPickup,
       plantProgress: p.plantProgress,
       defuseProgress: p.defuseProgress,
       reloading: p.reloadTimer > 0,
+      dynamicSpread: p.dynamicSpread,
       damageFlash: this._damageFlash,
       whiteFlash: this._whiteFlash,
       damageArcAngle: this._damageArcTimer > 0 ? this._damageDirAngle : null,
@@ -1700,6 +1852,7 @@ export class LowStrikeEngine {
       playerYaw: p.yaw,
       playerTeam: p.team,
       bombState: this.bombState,
+      plantedSite: this.plantedSite,
       bombPos: this.bombPos
     });
   }

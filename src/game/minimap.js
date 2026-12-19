@@ -1,4 +1,4 @@
-import { MAP_BOUNDS, MAP_BOXES, SITE_A } from './mapData.js';
+import { MAPS } from './mapData.js';
 
 export class Minimap {
   constructor(canvas) {
@@ -6,26 +6,36 @@ export class Minimap {
     this.ctx = canvas.getContext('2d');
     this.w = canvas.width;
     this.h = canvas.height;
+    this.mapDef = MAPS.dust2_comp;
+  }
+
+  setMap(mapDef) {
+    if (mapDef) this.mapDef = mapDef;
   }
 
   _worldToMap(x, z) {
     const pad = 6;
-    const spanX = MAP_BOUNDS.maxX - MAP_BOUNDS.minX;
-    const spanZ = MAP_BOUNDS.maxZ - MAP_BOUNDS.minZ;
-    const mx = pad + ((x - MAP_BOUNDS.minX) / spanX) * (this.w - pad * 2);
-    const mz = pad + ((z - MAP_BOUNDS.minZ) / spanZ) * (this.h - pad * 2);
-    return [mx, mz];
+    const b = this.mapDef.bounds;
+    const spanX = b.maxX - b.minX;
+    const spanZ = b.maxZ - b.minZ;
+    const scale = Math.min((this.w - pad * 2) / spanX, (this.h - pad * 2) / spanZ);
+    const drawW = spanX * scale;
+    const drawH = spanZ * scale;
+    const offX = (this.w - drawW) / 2;
+    const offZ = (this.h - drawH) / 2;
+    return [offX + (x - b.minX) * scale, offZ + (z - b.minZ) * scale];
   }
 
   render(state) {
     const ctx = this.ctx;
     ctx.clearRect(0, 0, this.w, this.h);
 
-    // Background radar surface
-    ctx.fillStyle = 'rgba(18, 25, 36, 0.88)';
+    ctx.fillStyle = this.mapDef.theme === 'mirage'
+      ? 'rgba(28, 22, 24, 0.90)'
+      : 'rgba(18, 25, 36, 0.88)';
     ctx.fillRect(0, 0, this.w, this.h);
 
-    // Subtle grid
+    // Subtle radar grid
     ctx.strokeStyle = 'rgba(255,255,255,0.06)';
     ctx.lineWidth = 1;
     for (let i = 1; i < 4; i++) {
@@ -38,30 +48,40 @@ export class Minimap {
       ctx.stroke();
     }
 
-    // Site A zone highlight
-    const [ax1, az1] = this._worldToMap(SITE_A.minX, SITE_A.minZ);
-    const [ax2, az2] = this._worldToMap(SITE_A.maxX, SITE_A.maxZ);
-    ctx.fillStyle = state.bombState === 'planted' ? 'rgba(255, 70, 40, 0.36)' : 'rgba(235, 86, 52, 0.22)';
-    ctx.fillRect(ax1, az1, ax2 - ax1, az2 - az1);
-    ctx.strokeStyle = 'rgba(255, 110, 64, 0.8)';
-    ctx.strokeRect(ax1, az1, ax2 - ax1, az2 - az1);
+    // Bomb site highlights (A, B, or none in Duel)
+    for (const site of this.mapDef.sites || []) {
+      const [sx1, sz1] = this._worldToMap(site.minX, site.minZ);
+      const [sx2, sz2] = this._worldToMap(site.maxX, site.maxZ);
+      const active = state.bombState === 'planted' && state.plantedSite === site.id;
+      ctx.fillStyle = active ? 'rgba(255, 70, 40, 0.42)' : 'rgba(235, 86, 52, 0.22)';
+      ctx.fillRect(sx1, sz1, sx2 - sx1, sz2 - sz1);
+      ctx.strokeStyle = active ? '#ff5533' : 'rgba(255, 110, 64, 0.82)';
+      ctx.strokeRect(sx1, sz1, sx2 - sx1, sz2 - sz1);
+    }
 
     // Map walls & crates
-    for (const box of MAP_BOXES) {
+    for (const box of this.mapDef.boxes) {
       if (box.y > 4.6 && box.h < 3) continue; // Skip overhead lintels
       const [x1, z1] = this._worldToMap(box.x - box.w / 2, box.z - box.d / 2);
       const [x2, z2] = this._worldToMap(box.x + box.w / 2, box.z + box.d / 2);
-      ctx.fillStyle = box.kind === 'crate' ? '#8c6940' : '#b7a07a';
+      ctx.fillStyle =
+        box.kind === 'crate'
+          ? '#8c6940'
+          : this.mapDef.theme === 'mirage'
+            ? '#c99373'
+            : '#b7a07a';
       ctx.fillRect(x1, z1, Math.max(1.5, x2 - x1), Math.max(1.5, z2 - z1));
     }
 
-    // Site A label
-    const [acx, acz] = this._worldToMap(SITE_A.center.x, SITE_A.center.z);
-    ctx.fillStyle = '#ff6a45';
-    ctx.font = 'bold 11px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('A', acx, acz);
+    // Site labels
+    for (const site of this.mapDef.sites || []) {
+      const [scx, scz] = this._worldToMap(site.center.x, site.center.z);
+      ctx.fillStyle = '#ff6a45';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(site.id, scx, scz);
+    }
 
     // Dropped / Planted Bomb icon
     if (state.bombPos && (state.bombState === 'dropped' || state.bombState === 'planted')) {
@@ -92,7 +112,6 @@ export class Minimap {
 
     // Player cone & marker
     const [px, pz] = this._worldToMap(state.playerPos.x, state.playerPos.z);
-    // In Three.js yaw=0 faces -Z; forward vector is (-sin(yaw), -cos(yaw))
     const angle = Math.atan2(-Math.cos(state.playerYaw), -Math.sin(state.playerYaw));
     ctx.save();
     ctx.translate(px, pz);
