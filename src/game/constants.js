@@ -35,7 +35,7 @@ export const GAME_MODES = {
     hasBomb: true,
     roundsToWin: 5,
     roundTime: 110,
-    buyTime: 12,
+    buyTime: 10,
     startCash: 2800,
     maps: ['dust2_comp', 'mirage_comp'],
     desc: 'Точки A и B · бомба C4'
@@ -48,7 +48,7 @@ export const GAME_MODES = {
     hasBomb: true,
     roundsToWin: 5,
     roundTime: 85,
-    buyTime: 10,
+    buyTime: 8,
     startCash: 2800,
     maps: ['dust2_wingman', 'mirage_wingman'],
     desc: 'Точка B с мидом · 2×2'
@@ -61,10 +61,10 @@ export const GAME_MODES = {
     hasBomb: false,
     roundsToWin: 5,
     roundTime: 55,
-    buyTime: 8,
-    startCash: 4500,
+    buyTime: 3,
+    startCash: 0,
     maps: ['duel_sand', 'duel_mirage'],
-    desc: 'Маленькая арена 1×1 без бомбы'
+    desc: '1×1 · случайное оружие каждый раунд'
   }
 };
 
@@ -375,6 +375,8 @@ export const WEAPONS = {
     desc: 'Установите на точке A для подрыва'
   }
 };
+
+export const DUEL_WEAPONS = ['ak47', 'm4a1', 'awp', 'mp5', 'deagle'];
 
 export const BUY_CATALOG = [
   { id: 'ak47', type: 'weapon' },

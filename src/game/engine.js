@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
   GAME_CONFIG,
   GAME_MODES,
+  DUEL_WEAPONS,
   TEAMS,
   DIFFICULTY,
   WEAPONS,
@@ -414,13 +415,31 @@ export class LowStrikeEngine {
     this.player.dynamicSpread = 0;
     this.player.plantProgress = 0;
     this.player.defuseProgress = 0;
+    // Pick a single random weapon shared by BOTH duelists in Duel 1v1!
+    const isDuel = this.modeId === 'duel';
+    this.duelWeaponId = isDuel
+      ? DUEL_WEAPONS[Math.floor(Math.random() * DUEL_WEAPONS.length)]
+      : null;
+
     this.player.hasBomb = modeCfg.hasBomb && this.playerTeam === 't';
     this.player.slots.bomb = this.player.hasBomb ? 'bomb' : null;
-    this.player.slots.pistol = this.playerTeam === 'ct' ? 'usp' : 'glock';
-    this._resetAmmoForPlayer();
-
-    const startSlot = this.player.slots.primary ? 'primary' : 'pistol';
-    this.selectSlot(startSlot);
+    if (isDuel && this.duelWeaponId) {
+      const dw = WEAPONS[this.duelWeaponId];
+      if (dw.slot === 'primary') {
+        this.player.slots.primary = dw.id;
+        this.player.slots.pistol = this.playerTeam === 'ct' ? 'usp' : 'glock';
+      } else {
+        this.player.slots.primary = null;
+        this.player.slots.pistol = dw.id;
+      }
+      this._resetAmmoForPlayer();
+      this.selectSlot(dw.slot);
+    } else {
+      this.player.slots.pistol = this.playerTeam === 'ct' ? 'usp' : 'glock';
+      this._resetAmmoForPlayer();
+      const startSlot = this.player.slots.primary ? 'primary' : 'pistol';
+      this.selectSlot(startSlot);
+    }
 
     this.camera.fov = this.baseFov;
     this.camera.updateProjectionMatrix();
@@ -519,7 +538,7 @@ export class LowStrikeEngine {
     }
 
     const objectiveHint = !modeCfg.hasBomb
-      ? 'Дуэль 1×1 · Устраните соперника'
+      ? `Дуэль 1×1 · Оружие раунда: ${WEAPONS[this.duelWeaponId]?.name || 'АВТО'}`
       : this.mapDef.sites.length === 2
         ? (this.playerTeam === 't' ? 'Установите бомбу C4 на точку A или B' : 'Защитите точки A и B')
         : (this.playerTeam === 't' ? `Установите бомбу C4 на точку ${this.mapDef.sites[0].id}` : `Защитите точку ${this.mapDef.sites[0].id}`);
@@ -534,11 +553,8 @@ export class LowStrikeEngine {
   }
 
   _pickBotWeapon(teamId) {
-    if (this.modeId === 'duel') {
-      const r = Math.random();
-      if (r < 0.42) return teamId === 'ct' ? 'm4a1' : 'ak47';
-      if (r < 0.68) return 'deagle';
-      return 'mp5';
+    if (this.modeId === 'duel' && this.duelWeaponId) {
+      return this.duelWeaponId;
     }
     const r = Math.random();
     if (this.roundNum === 1) {
@@ -690,6 +706,10 @@ export class LowStrikeEngine {
   }
 
   buyItem(itemId) {
+    if (this.modeId === 'duel') {
+      this.ui.onBanner?.('СЛУЧАЙНОЕ ОРУЖИЕ', 'В дуэлях оружие выдаётся случайно', 1.4);
+      return false;
+    }
     if (this.phase !== 'buy' && this.phase !== 'live' && this.phase !== 'planted') return false;
     if (this.phase !== 'buy') {
       this.ui.onBanner?.('ЗАКУПКА ЗАКРЫТА', 'Магазин доступен в начале раунда', 1.5);
@@ -902,10 +922,11 @@ export class LowStrikeEngine {
     const targetEye = this.input.crouched ? GAME_CONFIG.crouchHeight : GAME_CONFIG.playerHeight;
     p.eyeHeight += (targetEye - p.eyeHeight) * Math.min(1, dt * 14);
 
-    // Movement vector from virtual joystick
+    // Freeze movement during buy/countdown phase so nobody rushes spawns early!
+    const isBuyFreeze = this.phase === 'buy';
     const w = this.getActiveWeapon();
     const baseSpeed = this.input.crouched ? GAME_CONFIG.crouchSpeed : GAME_CONFIG.moveSpeed;
-    const speed = baseSpeed * (w.speedMult || 1.0);
+    const speed = isBuyFreeze ? 0 : baseSpeed * (w.speedMult || 1.0);
     const forward = new THREE.Vector3(-Math.sin(p.yaw), 0, -Math.cos(p.yaw));
     const right = new THREE.Vector3(Math.cos(p.yaw), 0, -Math.sin(p.yaw));
 
@@ -913,7 +934,7 @@ export class LowStrikeEngine {
     const moveDir = new THREE.Vector3()
       .addScaledVector(forward, -this.input.moveY)
       .addScaledVector(right, this.input.moveX);
-    const movingLen = Math.min(1, moveDir.length());
+    const movingLen = isBuyFreeze ? 0 : Math.min(1, moveDir.length());
     if (movingLen > 0.05) {
       moveDir.normalize();
       p.vel.x = moveDir.x * speed * movingLen;
@@ -1040,6 +1061,7 @@ export class LowStrikeEngine {
   _tryPlayerShoot() {
     const p = this.player;
     const w = this.getActiveWeapon();
+    if (this.phase === 'buy') return;
     if (!p.alive || p.fireCooldown > 0 || p.reloadTimer > 0 || w.id === 'bomb') return;
 
     if (w.id === 'knife') {
@@ -1253,6 +1275,19 @@ export class LowStrikeEngine {
   }
 
   _updateBots(dt) {
+    // Hold bots cleanly at spawn during buy/freeze phase (no early attacks!)
+    if (this.phase === 'buy') {
+      for (const bot of this.bots) {
+        if (!bot.alive) continue;
+        bot.meshObj.root.position.set(bot.pos.x, bot.pos.y, bot.pos.z);
+        bot.meshObj.root.rotation.y = bot.yaw + Math.PI;
+        bot.meshObj.leftLeg.rotation.x = 0;
+        bot.meshObj.rightLeg.rotation.x = 0;
+        bot.meshObj.muzzle.visible = false;
+      }
+      return;
+    }
+
     // Pick at most ONE closest CT bot to defuse planted bomb so teammates cover instead of piling up
     let designatedDefuser = null;
     if (this.bombState === 'planted') {

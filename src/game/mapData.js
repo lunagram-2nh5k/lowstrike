@@ -82,8 +82,8 @@ export const MAPS = {
       { x: -18.95, y: 2.45, z: -10.5, w: 1.3, h: 1.3, d: 1.3, kind: 'crate' },
       { x: -26.2, y: 0.85, z: -13.5, w: 1.7, h: 1.7, d: 1.7, kind: 'crate' },
 
-      // Mid tactical boxes
-      { x: 0, y: 0.9, z: 3.5, w: 2.1, h: 1.8, d: 1.9, kind: 'crate' },
+      // Mid spawn-screen wall (prevents early mid spawn-peek!)
+      { x: 0, y: 1.9, z: 3.5, w: 6.2, h: 3.8, d: 1.8, kind: 'wall' },
       { x: -3.6, y: 0.85, z: -4.2, w: 1.7, h: 1.7, d: 1.7, kind: 'crate' },
       { x: 3.6, y: 0.85, z: -4.2, w: 1.7, h: 1.7, d: 1.7, kind: 'crate' },
 
@@ -202,10 +202,9 @@ export const MAPS = {
       { x: 23.0, y: 5.9, z: 2.0, w: 18, h: 1.8, d: 2.4, kind: 'wall' },
       { x: -23.0, y: 5.9, z: 2.0, w: 18, h: 1.8, d: 2.4, kind: 'wall' },
 
-      // Iconic Mirage Mid center boxes (Top Mid / Cart)
-      { x: 0, y: 0.9, z: 11.5, w: 2.2, h: 1.8, d: 1.8, kind: 'crate' },
-      { x: 0, y: 0.9, z: -1.5, w: 1.9, h: 1.8, d: 1.9, kind: 'crate' },
-      { x: 0, y: 2.45, z: -1.5, w: 1.2, h: 1.2, d: 1.2, kind: 'crate' },
+      // Iconic Mirage Mid screen walls (blocks direct spawn-to-spawn peek!)
+      { x: 0, y: 1.9, z: 11.5, w: 8.4, h: 3.8, d: 1.8, kind: 'wall' },
+      { x: 0, y: 1.8, z: -1.5, w: 6.4, h: 3.6, d: 1.9, kind: 'wall' },
 
       // Site A Tetris / Triple Box
       { x: 18.0, y: 0.9, z: -10.0, w: 1.8, h: 1.8, d: 1.8, kind: 'crate' },
@@ -307,8 +306,9 @@ export const MAPS = {
       { x: -5.5, y: 2.9, z: 7.5, w: 2.2, h: 5.8, d: 13.5, kind: 'wall' },
       // B Archway lintel (walkable under)
       { x: -14.5, y: 5.8, z: 0.5, w: 17, h: 1.8, d: 2.4, kind: 'wall' },
-      // Mid window pillar near CT side
-      { x: 4.5, y: 2.8, z: -9.5, w: 6.5, h: 5.6, d: 2.4, kind: 'wall' },
+      // Mid window pillar near CT side + T-side screen wall (zero spawn-to-spawn LOS!)
+      { x: 3.2, y: 2.8, z: -9.5, w: 11.0, h: 5.6, d: 2.4, kind: 'wall' },
+      { x: 0.5, y: 2.2, z: 2.5, w: 8.5, h: 4.4, d: 2.0, kind: 'wall' },
 
       // Site B Crates
       { x: -13.0, y: 0.9, z: -7.8, w: 1.8, h: 1.8, d: 1.8, kind: 'crate' },
@@ -337,9 +337,9 @@ export const MAPS = {
     ],
     waypoints: [
       { id: 't_spawn', x: 0, z: 16.0, links: ['mid_s', 'tun_s'] },
-      { id: 'mid_s', x: 8.5, z: 10.0, links: ['t_spawn', 'mid_n'] },
-      { id: 'mid_n', x: 8.5, z: -1.5, links: ['mid_s', 'site_b_e', 'mid_ct'] },
-      { id: 'mid_ct', x: 9.5, z: -15.5, links: ['mid_n', 'ct_spawn'] },
+      { id: 'mid_s', x: 10.2, z: 10.0, links: ['t_spawn', 'mid_n'] },
+      { id: 'mid_n', x: 10.2, z: -1.5, links: ['mid_s', 'site_b_e', 'mid_ct'] },
+      { id: 'mid_ct', x: 10.2, z: -15.5, links: ['mid_n', 'ct_spawn'] },
       { id: 'ct_spawn', x: -6.0, z: -16.5, links: ['mid_ct', 'site_b_n'] },
 
       { id: 'tun_s', x: -14.5, z: 15.0, links: ['t_spawn', 'tun_m'] },
@@ -385,7 +385,9 @@ export const MAPS = {
       // Apartments/Market divider wall
       { x: -5.0, y: 2.9, z: 6.5, w: 2.2, h: 5.8, d: 14.0, kind: 'wall' },
       { x: -14.5, y: 5.9, z: -1.0, w: 17, h: 1.8, d: 2.4, kind: 'wall' },
-      { x: 5.0, y: 2.8, z: -9.0, w: 7.0, h: 5.6, d: 2.4, kind: 'wall' },
+      // Mid Market wall + T-side screen wall (zero spawn-to-spawn LOS!)
+      { x: 3.2, y: 2.8, z: -9.0, w: 11.5, h: 5.6, d: 2.4, kind: 'wall' },
+      { x: 0.5, y: 2.2, z: 2.5, w: 8.5, h: 4.4, d: 2.0, kind: 'wall' },
 
       // B Site Van/Bench Crates
       { x: -13.5, y: 0.9, z: -8.0, w: 2.0, h: 1.8, d: 1.8, kind: 'crate' },
@@ -456,8 +458,8 @@ export const MAPS = {
       { x: -5.4, y: 2.2, z: 0, w: 1.6, h: 4.4, d: 2.0, kind: 'wall' },
       { x: 5.4, y: 2.2, z: 0, w: 1.6, h: 4.4, d: 2.0, kind: 'wall' },
 
-      // Center low box + flanking duel boxes
-      { x: 0, y: 0.72, z: 0, w: 2.0, h: 1.44, d: 2.0, kind: 'crate' },
+      // Center sightline-blocking pillar (fair peeks left/right) + flanking duel boxes
+      { x: 0, y: 1.5, z: 0, w: 4.6, h: 3.0, d: 2.0, kind: 'wall' },
       { x: -4.2, y: 0.85, z: 7.5, w: 1.7, h: 1.7, d: 1.7, kind: 'crate' },
       { x: 4.2, y: 0.85, z: 7.5, w: 1.7, h: 1.7, d: 1.7, kind: 'crate' },
       { x: -4.2, y: 0.85, z: -7.5, w: 1.7, h: 1.7, d: 1.7, kind: 'crate' },
@@ -503,9 +505,10 @@ export const MAPS = {
     },
     boxes: [
       ...makePerimeter(-12, 12, -17, 17, 6.8),
-      // Courtyard symmetrical twin pillars
-      { x: -3.2, y: 2.0, z: 0, w: 1.8, h: 4.0, d: 1.8, kind: 'trim' },
-      { x: 3.2, y: 2.0, z: 0, w: 1.8, h: 4.0, d: 1.8, kind: 'trim' },
+      // Courtyard central screen wall + symmetrical twin pillars (zero instant spawn peeking!)
+      { x: 0, y: 1.8, z: 0, w: 4.8, h: 3.6, d: 1.8, kind: 'wall' },
+      { x: -5.2, y: 2.0, z: 0, w: 1.8, h: 4.0, d: 1.8, kind: 'trim' },
+      { x: 5.2, y: 2.0, z: 0, w: 1.8, h: 4.0, d: 1.8, kind: 'trim' },
 
       // Staggered aim boxes
       { x: -6.8, y: 0.9, z: 4.5, w: 1.8, h: 1.8, d: 1.8, kind: 'crate' },
@@ -527,13 +530,12 @@ export const MAPS = {
     decals: [],
     waypoints: [
       { id: 't_sp', x: 0, z: 13.0, links: ['t_l', 't_r'] },
-      { id: 't_l', x: -7.5, z: 9.5, links: ['t_sp', 'm_c', 'm_l'] },
-      { id: 't_r', x: 7.5, z: 9.5, links: ['t_sp', 'm_c', 'm_r'] },
+      { id: 't_l', x: -7.5, z: 9.5, links: ['t_sp', 'm_l'] },
+      { id: 't_r', x: 7.5, z: 9.5, links: ['t_sp', 'm_r'] },
       { id: 'm_l', x: -9.5, z: 0, links: ['t_l', 'c_l'] },
       { id: 'm_r', x: 9.5, z: 0, links: ['t_r', 'c_r'] },
-      { id: 'm_c', x: 0, z: 0, links: ['t_l', 't_r', 'c_l', 'c_r'] },
-      { id: 'c_l', x: -7.5, z: -9.5, links: ['m_l', 'm_c', 'ct_sp'] },
-      { id: 'c_r', x: 7.5, z: -9.5, links: ['m_r', 'm_c', 'ct_sp'] },
+      { id: 'c_l', x: -7.5, z: -9.5, links: ['m_l', 'ct_sp'] },
+      { id: 'c_r', x: 7.5, z: -9.5, links: ['m_r', 'ct_sp'] },
       { id: 'ct_sp', x: 0, z: -13.0, links: ['c_l', 'c_r'] }
     ],
     zoneFn: () => 'ДУЭЛЬ · ДВОР'

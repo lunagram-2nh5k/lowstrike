@@ -191,6 +191,7 @@ const engine = new LowStrikeEngine(canvas, {
     document.getElementById('hud-armor').textContent = s.armor;
     document.getElementById('hud-armor-bar').style.width = `${Math.max(0, Math.min(100, s.armor))}%`;
     document.getElementById('hud-cash').textContent = `$${s.cash}`;
+    document.getElementById('btn-buy-hud')?.classList.toggle('hidden', prefs.mode === 'duel');
     document.getElementById('hud-ammo').textContent = s.reloading ? '...' : s.ammo;
     document.getElementById('hud-reserve').textContent = s.reserve;
     document.getElementById('zone-label').textContent = s.zone;
