@@ -6,6 +6,7 @@ import { CrosshairManager, CROSSHAIR_COLORS } from './game/crosshair.js';
 import { LowStrikeEngine } from './game/engine.js';
 import { TouchControls } from './game/touchControls.js';
 import { HudLayoutManager } from './game/hudLayout.js';
+import { LanTransport, LAN_PORT } from './game/lanClient.js';
 
 // Saved user preferences
 const PREFS_KEY = 'lowstrike_prefs';
@@ -278,6 +279,7 @@ const touch = new TouchControls({
   onReload: () => engine.triggerReload(),
   onJump: () => engine.triggerJump(),
   onCrouch: (flag) => engine.setCrouch(flag),
+  onInspect: () => engine.triggerInspect(),
   onPickupBomb: () => engine.pickupDroppedBomb()
 });
 
@@ -714,13 +716,19 @@ document.getElementById('btn-menu').addEventListener('click', () => {
   mainMenu.classList.remove('hidden');
   updateMenuStats();
   touch.reset();
+  if (engine.isLan) leaveLanRoom();
   engine.returnToMenu();
 });
 
 document.getElementById('btn-play-again').addEventListener('click', () => {
   hideModal('modal-match-end');
   touch.reset();
-  engine.startMatch(prefs.team, prefs.enemyDiff, prefs.allyDiff, prefs.mode, prefs.mapId, prefs.queue === 'ranked');
+  if (engine.isLan) {
+    if (lanState.role === 'host') startLanMatchHost();
+    else showModal('modal-lan');
+  } else {
+    engine.startMatch(prefs.team, prefs.enemyDiff, prefs.allyDiff, prefs.mode, prefs.mapId, prefs.queue === 'ranked');
+  }
 });
 document.getElementById('btn-end-menu').addEventListener('click', () => {
   hideModal('modal-match-end');
@@ -730,8 +738,409 @@ document.getElementById('btn-end-menu').addEventListener('click', () => {
   mainMenu.classList.remove('hidden');
   updateMenuStats();
   touch.reset();
+  if (engine.isLan) leaveLanRoom();
   engine.returnToMenu();
 });
+
+// =========================================================================
+// OFFLINE LAN MULTIPLAYER LOBBY (Zero-internet Android Hotspot / Wi-Fi)
+// =========================================================================
+const lan = new LanTransport();
+const LAN_NICK_KEY = 'lowstrike_lan_nick';
+const lanNickInput = document.getElementById('lan-nick');
+const lanStatusEl = document.getElementById('lan-status');
+const lanRoomsEl = document.getElementById('lan-rooms-list');
+const lanRosterEl = document.getElementById('lan-roster');
+const lanLobbyEl = document.getElementById('lan-lobby');
+const lanViewHostEl = document.getElementById('lan-view-host');
+const lanViewJoinEl = document.getElementById('lan-view-join');
+const lanTabsEl = document.getElementById('lan-tabs');
+
+const lanState = {
+  role: null,      // 'host' | 'client' | null
+  selfId: 'host',
+  hostIp: '',
+  modeId: 'duel',
+  mapId: 'duel_sand',
+  fillBots: false,
+  roster: [],      // [{ id, name, team }]
+  rooms: new Map() // ip -> { ip, name, modeId, mapId, players, max, seenAt }
+};
+
+function getLanNick() {
+  const v = (lanNickInput?.value || '').trim();
+  const safe = v || 'PLAYER';
+  try { localStorage.setItem(LAN_NICK_KEY, safe); } catch {}
+  return safe.slice(0, 12);
+}
+
+try {
+  const savedNick = localStorage.getItem(LAN_NICK_KEY);
+  if (savedNick && lanNickInput) lanNickInput.value = savedNick;
+} catch {}
+
+function setLanStatus(msg) {
+  if (lanStatusEl) lanStatusEl.textContent = msg || '';
+}
+
+function renderLanMapRow() {
+  const modeCfg = GAME_MODES[lanState.modeId] || GAME_MODES.duel;
+  if (!modeCfg.maps.includes(lanState.mapId)) lanState.mapId = modeCfg.maps[0];
+  const row = document.getElementById('lan-map-row');
+  if (!row) return;
+  row.innerHTML = '';
+  modeCfg.maps.forEach((mId) => {
+    const m = MAPS[mId];
+    if (!m) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `map-pill ${mId === lanState.mapId ? 'active' : ''}`;
+    btn.textContent = m.short;
+    btn.addEventListener('click', () => {
+      lanState.mapId = mId;
+      renderLanMapRow();
+    });
+    row.appendChild(btn);
+  });
+}
+
+function renderLanRoster() {
+  if (!lanRosterEl) return;
+  lanRosterEl.innerHTML = '';
+  lanState.roster.forEach((p) => {
+    const chip = document.createElement('div');
+    chip.className = `lan-player-chip ${p.team}`;
+    const you = p.id === lanState.selfId ? ' (ВЫ)' : '';
+    const crown = p.id === 'host' ? '👑 ' : '';
+    chip.innerHTML = `<span>${crown}${p.name}${you}</span><span>${p.team.toUpperCase()}</span>`;
+    lanRosterEl.appendChild(chip);
+  });
+}
+
+function renderLanRooms() {
+  if (!lanRoomsEl) return;
+  const now = Date.now();
+  for (const [ip, r] of lanState.rooms.entries()) {
+    if (now - r.seenAt > 6000) lanState.rooms.delete(ip);
+  }
+  if (lanState.rooms.size === 0) {
+    lanRoomsEl.innerHTML = '<div class="lan-empty">Поиск комнат в Wi-Fi / точке доступа…</div>';
+    return;
+  }
+  lanRoomsEl.innerHTML = '';
+  lanState.rooms.forEach((r) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'lan-room-item';
+    const modeShort = GAME_MODES[r.modeId]?.short || 'LAN';
+    const mapName = MAPS[r.mapId]?.name || r.mapId;
+    btn.innerHTML = `
+      <div>
+        <b>${r.name || 'Комната'}</b>
+        <small>${r.ip} · ${modeShort} · ${mapName}</small>
+      </div>
+      <span class="lan-room-badge">${r.players || 1}/${r.max || 2}</span>
+    `;
+    btn.addEventListener('click', () => connectLanHost(r.ip));
+    lanRoomsEl.appendChild(btn);
+  });
+}
+
+function showLanLobby(show) {
+  lanLobbyEl?.classList.toggle('hidden', !show);
+  lanTabsEl?.classList.toggle('hidden', show);
+  if (show) {
+    lanViewHostEl?.classList.add('hidden');
+    lanViewJoinEl?.classList.add('hidden');
+    document.getElementById('btn-lan-start')?.classList.toggle('hidden', lanState.role !== 'host');
+    document.getElementById('lan-role-label').textContent =
+      lanState.role === 'host' ? 'ХОСТ · СКАЖИ ЭТОТ IP ДРУЗЬЯМ' : 'ПОДКЛЮЧЕНО К ХОСТУ';
+    document.getElementById('lan-ip-display').textContent = lanState.hostIp || '—';
+  }
+}
+
+function updateHostBeacon() {
+  if (lanState.role !== 'host') return;
+  const maxP = (GAME_MODES[lanState.modeId]?.teamSize || 1) * 2;
+  lan.updateBeacon({
+    name: getLanNick(),
+    modeId: lanState.modeId,
+    mapId: lanState.mapId,
+    players: lanState.roster.length,
+    max: maxP
+  });
+}
+
+function broadcastLobbyState() {
+  if (lanState.role !== 'host') return;
+  lan.broadcast({
+    t: 'lobby',
+    modeId: lanState.modeId,
+    mapId: lanState.mapId,
+    fillBots: lanState.fillBots,
+    roster: lanState.roster
+  });
+  updateHostBeacon();
+  renderLanRoster();
+}
+
+function pickAutoTeam() {
+  const ct = lanState.roster.filter((p) => p.team === 'ct').length;
+  const t = lanState.roster.filter((p) => p.team === 't').length;
+  return ct <= t ? 'ct' : 't';
+}
+
+function startLanMatchHost() {
+  if (lanState.role !== 'host') return;
+  hideModal('modal-lan');
+  mainMenu.classList.add('hidden');
+  hud.classList.remove('hidden');
+  touch.reset();
+  lan.stopDiscovery();
+  engine.startLanMatch({
+    transport: lan,
+    role: 'host',
+    selfId: 'host',
+    selfName: getLanNick(),
+    roster: lanState.roster,
+    modeId: lanState.modeId,
+    mapId: lanState.mapId,
+    fillBots: lanState.fillBots
+  });
+}
+
+async function createLanHost() {
+  if (!lan.isAvailable()) {
+    setLanStatus('Запусти LowStrike.apk на Android для создания офлайн LAN комнаты.');
+    return;
+  }
+  lanState.role = 'host';
+  lanState.selfId = 'host';
+  lanState.fillBots = !!document.getElementById('lan-fill-bots')?.checked;
+  lanState.roster = [{ id: 'host', name: getLanNick(), team: 'ct' }];
+  setLanStatus('Запуск локального сервера…');
+  try {
+    const res = await lan.startHost({
+      name: getLanNick(),
+      modeId: lanState.modeId,
+      mapId: lanState.mapId,
+      players: 1,
+      max: (GAME_MODES[lanState.modeId]?.teamSize || 1) * 2
+    });
+    lanState.hostIp = res.ip || '192.168.43.1';
+    showLanLobby(true);
+    renderLanRoster();
+    setLanStatus(`Комната создана (${lanState.hostIp}:${LAN_PORT}). Ждём игроков…`);
+  } catch (err) {
+    lanState.role = null;
+    setLanStatus(String(err?.message || err || 'Ошибка создания комнаты'));
+  }
+}
+
+async function connectLanHost(ip) {
+  const cleanIp = String(ip || '').trim();
+  if (!cleanIp) {
+    setLanStatus('Введи IP адрес хоста (например 192.168.43.1)');
+    return;
+  }
+  if (!lan.isAvailable()) {
+    setLanStatus('Запусти LowStrike.apk на Android для входа по LAN.');
+    return;
+  }
+  setLanStatus(`Подключение к ${cleanIp}…`);
+  lanState.role = 'client';
+  lanState.hostIp = cleanIp;
+  try {
+    await lan.stopDiscovery();
+    await lan.connect(cleanIp, LAN_PORT);
+    lan.sendToHost({ t: 'hello', name: getLanNick() });
+    showLanLobby(true);
+    setLanStatus('Подключено! Ожидаем старт от хоста…');
+  } catch (err) {
+    lanState.role = null;
+    setLanStatus(String(err?.message || err || 'Не удалось подключиться'));
+    lan.startDiscovery();
+  }
+}
+
+async function leaveLanRoom() {
+  await lan.stopAll();
+  lanState.role = null;
+  lanState.roster = [];
+  showLanLobby(false);
+  lanViewHostEl?.classList.remove('hidden');
+  document.getElementById('lan-tab-host')?.classList.add('active');
+  document.getElementById('lan-tab-join')?.classList.remove('active');
+  setLanStatus('');
+}
+
+// Native transport event listeners
+lan.on('roomFound', (room) => {
+  lanState.rooms.set(room.ip, { ...room, seenAt: Date.now() });
+  renderLanRooms();
+});
+
+lan.on('clientConnected', ({ clientId }) => {
+  if (lanState.role !== 'host') return;
+  lanState.roster.push({ id: clientId, name: 'PLAYER', team: pickAutoTeam() });
+  lan.sendToClient(clientId, {
+    t: 'welcome',
+    yourId: clientId,
+    modeId: lanState.modeId,
+    mapId: lanState.mapId,
+    roster: lanState.roster
+  });
+  broadcastLobbyState();
+});
+
+lan.on('clientDisconnected', ({ clientId }) => {
+  if (lanState.role !== 'host') return;
+  lanState.roster = lanState.roster.filter((p) => p.id !== clientId);
+  broadcastLobbyState();
+  engine.handleLanDisconnect(clientId);
+});
+
+lan.on('disconnected', () => {
+  if (lanState.role === 'client') {
+    setLanStatus('Соединение с хостом потеряно');
+    if (engine.isLan) {
+      scopeOverlay.classList.add('hidden');
+      hud.classList.add('hidden');
+      mainMenu.classList.remove('hidden');
+      engine.returnToMenu();
+    }
+    leaveLanRoom();
+  }
+});
+
+lan.on('message', ({ from, msg }) => {
+  if (!msg || !msg.t) return;
+
+  // Lobby messages
+  if (lanState.role === 'host') {
+    if (msg.t === 'hello') {
+      const p = lanState.roster.find((x) => x.id === from);
+      if (p) {
+        p.name = String(msg.name || 'PLAYER').slice(0, 12);
+        broadcastLobbyState();
+      }
+      return;
+    }
+    if (msg.t === 'swapTeam') {
+      const p = lanState.roster.find((x) => x.id === from);
+      if (p) {
+        p.team = p.team === 'ct' ? 't' : 'ct';
+        broadcastLobbyState();
+      }
+      return;
+    }
+  } else if (lanState.role === 'client') {
+    if (msg.t === 'welcome') {
+      lanState.selfId = msg.yourId;
+      lanState.modeId = msg.modeId || lanState.modeId;
+      lanState.mapId = msg.mapId || lanState.mapId;
+      lanState.roster = msg.roster || [];
+      renderLanRoster();
+      return;
+    }
+    if (msg.t === 'lobby') {
+      lanState.modeId = msg.modeId || lanState.modeId;
+      lanState.mapId = msg.mapId || lanState.mapId;
+      lanState.roster = msg.roster || [];
+      renderLanRoster();
+      return;
+    }
+    if (msg.t === 'roundStart' && !engine.isLan) {
+      hideModal('modal-lan');
+      mainMenu.classList.add('hidden');
+      hud.classList.remove('hidden');
+      touch.reset();
+      engine.startLanMatch({
+        transport: lan,
+        role: 'client',
+        selfId: lanState.selfId,
+        selfName: getLanNick(),
+        roster: msg.roster || lanState.roster,
+        modeId: msg.modeId || lanState.modeId,
+        mapId: msg.mapId || lanState.mapId
+      });
+      engine.handleLanMessage(from, msg);
+      return;
+    }
+  }
+
+  // Forward match messages directly to the engine
+  if (engine.isLan) engine.handleLanMessage(from, msg);
+});
+
+// LAN modal UI bindings
+document.getElementById('btn-open-lan')?.addEventListener('click', () => {
+  const avail = lan.isAvailable();
+  document.getElementById('lan-unavailable')?.classList.toggle('hidden', avail);
+  renderLanMapRow();
+  showModal('modal-lan');
+});
+
+document.getElementById('btn-lan-close')?.addEventListener('click', () => {
+  lan.stopDiscovery();
+  hideModal('modal-lan');
+});
+
+document.getElementById('lan-tab-host')?.addEventListener('click', () => {
+  document.getElementById('lan-tab-host')?.classList.add('active');
+  document.getElementById('lan-tab-join')?.classList.remove('active');
+  lanViewHostEl?.classList.remove('hidden');
+  lanViewJoinEl?.classList.add('hidden');
+  lan.stopDiscovery();
+  setLanStatus('');
+});
+
+document.getElementById('lan-tab-join')?.addEventListener('click', () => {
+  document.getElementById('lan-tab-join')?.classList.add('active');
+  document.getElementById('lan-tab-host')?.classList.remove('active');
+  lanViewJoinEl?.classList.remove('hidden');
+  lanViewHostEl?.classList.add('hidden');
+  if (lan.isAvailable()) {
+    lan.startDiscovery();
+    setLanStatus('Ищем комнаты по Wi-Fi / точке доступа…');
+  }
+  renderLanRooms();
+});
+
+document.querySelectorAll('.lan-mode-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    lanState.modeId = btn.dataset.lanMode;
+    document.querySelectorAll('.lan-mode-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.lanMode === lanState.modeId);
+    });
+    renderLanMapRow();
+  });
+});
+
+document.getElementById('btn-lan-create')?.addEventListener('click', createLanHost);
+document.getElementById('btn-lan-connect')?.addEventListener('click', () => {
+  connectLanHost(document.getElementById('lan-ip-input')?.value);
+});
+document.getElementById('btn-lan-rescan')?.addEventListener('click', () => {
+  lanState.rooms.clear();
+  renderLanRooms();
+  lan.startDiscovery();
+});
+document.getElementById('btn-lan-swap-team')?.addEventListener('click', () => {
+  if (lanState.role === 'host') {
+    const me = lanState.roster.find((p) => p.id === 'host');
+    if (me) me.team = me.team === 'ct' ? 't' : 'ct';
+    broadcastLobbyState();
+  } else if (lanState.role === 'client') {
+    lan.sendToHost({ t: 'swapTeam' });
+  }
+});
+document.getElementById('btn-lan-leave')?.addEventListener('click', leaveLanRoom);
+document.getElementById('btn-lan-start')?.addEventListener('click', startLanMatchHost);
+
+setInterval(() => {
+  if (!lanViewJoinEl?.classList.contains('hidden')) renderLanRooms();
+}, 2000);
 
 document.getElementById('rotate-dismiss')?.addEventListener('click', () => {
   document.getElementById('rotate-hint')?.classList.add('dismissed');

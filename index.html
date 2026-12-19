@@ -106,13 +106,16 @@
           </div>
 
           <div class="menu-panel">
-            <!-- Queue Type: Casual vs Ranked -->
-            <div class="queue-row" role="group" aria-label="Тип матча">
+            <!-- Queue Type: Casual vs Ranked vs Offline LAN -->
+            <div class="queue-row tri" role="group" aria-label="Тип матча">
               <button class="queue-btn active" data-queue="casual" type="button">
                 <span>🎯 Обычная</span>
               </button>
               <button class="queue-btn ranked" data-queue="ranked" type="button">
-                <span>🏆 Рейтинговая</span>
+                <span>🏆 Рейтинг</span>
+              </button>
+              <button class="queue-btn lan" id="btn-open-lan" type="button">
+                <span>📡 LAN</span>
               </button>
             </div>
 
@@ -375,6 +378,13 @@
               <polyline points="6 9 12 15 18 9" />
             </svg>
           </button>
+
+          <button id="btn-inspect" class="action-btn btn-inspect" type="button" aria-label="Осмотр">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.1">
+              <path d="M2 12s3.8-6 10-6 10 6 10 6-3.8 6-10 6-10-6-10-6Z" />
+              <circle cx="12" cy="12" r="2.8" />
+            </svg>
+          </button>
         </div>
       </div>
 
@@ -426,6 +436,85 @@
             <button class="modal-close" data-close="modal-buy" type="button">✕</button>
           </div>
           <div id="buy-grid" class="buy-grid"></div>
+        </div>
+      </div>
+
+      <!-- Offline LAN Multiplayer Modal -->
+      <div id="modal-lan" class="modal hidden">
+        <div class="modal-card modal-wide">
+          <div class="modal-head">
+            <div>
+              <h2>📡 ОФЛАЙН LAN (БЕЗ ИНТЕРНЕТА)</h2>
+              <div class="buy-meta">
+                <span>Раздай точку доступа или подключись к одному Wi-Fi</span>
+              </div>
+            </div>
+            <button class="modal-close" id="btn-lan-close" type="button">✕</button>
+          </div>
+
+          <div id="lan-unavailable" class="lan-warn hidden">
+            Офлайн LAN работает внутри Android-приложения <b>LowStrike.apk</b> (используются прямые локальные TCP/UDP сокеты).
+          </div>
+
+          <label class="lan-nick-row">
+            <span>Твой ник:</span>
+            <input type="text" id="lan-nick" maxlength="12" placeholder="ИГРОК" />
+          </label>
+
+          <div class="ch-mode-row" id="lan-tabs">
+            <button id="lan-tab-host" class="diff-btn active" type="button">Создать (Хост)</button>
+            <button id="lan-tab-join" class="diff-btn" type="button">Войти в комнату</button>
+          </div>
+
+          <!-- Host View -->
+          <div id="lan-view-host" class="lan-view">
+            <div class="lan-config-grid" id="lan-host-config">
+              <div class="mode-row" role="group">
+                <button class="lan-mode-btn active" data-lan-mode="duel" type="button"><b>1×1</b><small>Дуэль</small></button>
+                <button class="lan-mode-btn" data-lan-mode="wingman" type="button"><b>2×2</b><small>Напарн.</small></button>
+                <button class="lan-mode-btn" data-lan-mode="competitive" type="button"><b>5×5</b><small>Соревн.</small></button>
+              </div>
+              <div class="map-row" id="lan-map-row"></div>
+              <label class="setting-row">
+                <span>Дополнить пустые слоты ботами</span>
+                <input type="checkbox" id="lan-fill-bots" class="toggle" />
+              </label>
+              <button id="btn-lan-create" class="btn-play small-cta" type="button">СОЗДАТЬ КОМНАТУ</button>
+            </div>
+          </div>
+
+          <!-- Join View -->
+          <div id="lan-view-join" class="lan-view hidden">
+            <div class="lan-manual-row">
+              <input type="text" id="lan-ip-input" placeholder="IP хоста, напр. 192.168.43.1" inputmode="decimal" />
+              <button id="btn-lan-connect" class="btn-play small-cta lan-conn-btn" type="button">Войти</button>
+            </div>
+            <div class="lan-rooms-head">
+              <span>Комнаты поблизости (автопоиск):</span>
+              <button id="btn-lan-rescan" class="he-chip" type="button">↻</button>
+            </div>
+            <div id="lan-rooms-list" class="lan-rooms-list">
+              <div class="lan-empty">Поиск комнат в Wi-Fi / точке доступа…</div>
+            </div>
+          </div>
+
+          <!-- Active Lobby (shown after Hosting OR Connecting) -->
+          <div id="lan-lobby" class="lan-lobby hidden">
+            <div class="lan-ip-card">
+              <div>
+                <small id="lan-role-label">ХОСТ · ТВОЙ IP ДЛЯ ДРУЗЕЙ</small>
+                <b id="lan-ip-display">192.168.43.1</b>
+              </div>
+              <button id="btn-lan-swap-team" class="sec-btn" type="button">Сменить CT/T</button>
+            </div>
+            <div class="lan-roster" id="lan-roster"></div>
+            <div class="lan-lobby-actions">
+              <button id="btn-lan-leave" class="sec-btn danger-btn" type="button">Выйти</button>
+              <button id="btn-lan-start" class="btn-play small-cta" type="button">НАЧАТЬ МАТЧ ▶</button>
+            </div>
+          </div>
+
+          <div id="lan-status" class="lan-status"></div>
         </div>
       </div>
 

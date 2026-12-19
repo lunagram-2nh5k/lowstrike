@@ -20,6 +20,7 @@ export class TouchControls {
     this.btnReload = document.getElementById('btn-reload');
     this.btnJump = document.getElementById('btn-jump');
     this.btnCrouch = document.getElementById('btn-crouch');
+    this.btnInspect = document.getElementById('btn-inspect');
     this.btnBomb = document.getElementById('btn-bomb');
     this.btnPickup = document.getElementById('btn-pickup');
 
@@ -187,6 +188,9 @@ export class TouchControls {
       this.btnCrouch.classList.toggle('active', this.crouched);
       this.cb.onCrouch?.(this.crouched);
     });
+    if (this.btnInspect) {
+      this._tap(this.btnInspect, () => this.cb.onInspect?.());
+    }
     this._tap(this.btnPickup, () => this.cb.onPickupBomb?.());
 
     // Hold bomb button (Plant / Defuse)

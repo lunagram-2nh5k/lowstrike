@@ -26,7 +26,8 @@ import {
 import {
   createOperatorMesh,
   createViewModel,
-  createWeaponModel
+  createWeaponModel,
+  createNameTagSprite
 } from './models.js';
 import { buildMenuDiorama } from './menuScene.js';
 import { Minimap } from './minimap.js';
@@ -164,6 +165,11 @@ export class LowStrikeEngine {
       fireCooldown: 0,
       reloadTimer: 0,
       muzzleTimer: 0,
+      drawTimer: 0,
+      drawDuration: 0.45,
+      inspectTimer: 0,
+      inspectDuration: 2.3,
+      slashTimer: 0,
       bobTime: 0,
       stepAccum: 0,
       shake: 0,
@@ -174,11 +180,24 @@ export class LowStrikeEngine {
       defuseProgress: 0
     };
 
-    // Operators list (player + bots)
+    // Operators list (player + bots + LAN remote players)
     this.operators = [];
     this.bots = [];
     this.botMeshes = new Map();
     this.spectateTarget = null;
+
+    // Offline LAN multiplayer state
+    this.isLan = false;
+    this.lanTransport = null;
+    this.lanRole = null; // 'host' | 'client' | null
+    this.lanSelfId = 'host';
+    this.lanPlayerName = 'PLAYER';
+    this.lanRoster = [];
+    this.lanFillBots = false;
+    this.lanPlayers = new Map(); // id -> remotePlayer
+    this.lanMeshes = new Map();  // root -> remotePlayer
+    this._lanSyncAccum = 0;
+    this._lanTickAccum = 0;
 
     // Timers
     this._lastTime = performance.now();
@@ -343,8 +362,510 @@ export class LowStrikeEngine {
   returnToMenu() {
     this.mode = 'menu';
     this._clearFx();
+    this._clearBots();
+    this._clearLanPlayers();
+    this.isLan = false;
+    this.lanRole = null;
     this.bombMesh.visible = false;
     this.bombGlowRing.visible = false;
+  }
+
+  _clearLanPlayers() {
+    for (const rp of this.lanPlayers.values()) {
+      this.gameScene.remove(rp.meshObj.root);
+    }
+    this.lanPlayers.clear();
+    this.lanMeshes.clear();
+  }
+
+  // --- Offline LAN Match API ---
+  startLanMatch({ transport, role, selfId, selfName, roster, modeId, mapId, fillBots = false }) {
+    this.sound.unlock();
+    this.isLan = true;
+    this.isRanked = false;
+    this.lanTransport = transport;
+    this.lanRole = role;
+    this.lanSelfId = selfId;
+    this.lanPlayerName = selfName || 'PLAYER';
+    this.lanRoster = Array.isArray(roster) ? roster.map((r) => ({ ...r })) : [];
+    this.lanFillBots = !!fillBots;
+
+    this.modeId = GAME_MODES[modeId] ? modeId : 'duel';
+    const modeCfg = GAME_MODES[this.modeId];
+    const chosenMap = modeCfg.maps.includes(mapId) ? mapId : modeCfg.maps[0];
+    this._loadMap(chosenMap);
+
+    const me = this.lanRoster.find((p) => p.id === selfId) || this.lanRoster[0];
+    this.playerTeam = me?.team || 'ct';
+    this.player.team = this.playerTeam;
+    this.player.name = this.lanPlayerName;
+    this.score = { ct: 0, t: 0 };
+    this.roundNum = 1;
+    this.matchStats = { kills: 0, deaths: 0, headshots: 0, plants: 0 };
+
+    this.player.cash = modeCfg.startCash;
+    this.player.hasDefuseKit = false;
+    this.player.armor = 100;
+    this.player.slots = {
+      primary: null,
+      pistol: this.playerTeam === 'ct' ? 'usp' : 'glock',
+      knife: 'knife',
+      bomb: null
+    };
+    this._resetAmmoForPlayer();
+    this.viewModel.setTeam(this.playerTeam);
+
+    this.mode = 'playing';
+    this._clearBots();
+    this._clearLanPlayers();
+
+    if (this.lanRole === 'host') {
+      this._startLanRoundHost();
+    } else {
+      // Client waits for host's authoritative roundStart packet
+      this.phase = 'buy';
+      this.phaseTimer = modeCfg.buyTime;
+      this.ui.onBanner?.('LAN ПОДКЛЮЧЕНО', 'Старт раунда...', 1.5);
+    }
+  }
+
+  _startLanRoundHost() {
+    const modeCfg = GAME_MODES[this.modeId] || GAME_MODES.duel;
+    const isDuel = this.modeId === 'duel';
+    const duelW = isDuel ? DUEL_WEAPONS[Math.floor(Math.random() * DUEL_WEAPONS.length)] : null;
+    // Choose bomb carrier among T human players (or first T bot)
+    const tHumans = this.lanRoster.filter((p) => p.team === 't');
+    const bombCarrierId = modeCfg.hasBomb && tHumans.length ? tHumans[0].id : null;
+
+    const payload = {
+      t: 'roundStart',
+      roundNum: this.roundNum,
+      modeId: this.modeId,
+      mapId: this.mapId,
+      score: { ...this.score },
+      duelWeaponId: duelW,
+      bombCarrierId,
+      roster: this.lanRoster
+    };
+    this.lanTransport?.broadcast(payload);
+    this._applyLanRoundStart(payload);
+  }
+
+  _applyLanRoundStart(pkt) {
+    const modeCfg = GAME_MODES[pkt.modeId || this.modeId] || GAME_MODES.duel;
+    this.roundNum = pkt.roundNum || this.roundNum;
+    this.score = pkt.score ? { ...pkt.score } : this.score;
+    this.duelWeaponId = pkt.duelWeaponId || null;
+    if (Array.isArray(pkt.roster)) this.lanRoster = pkt.roster;
+
+    this._clearFx();
+    this._clearBots();
+    this._clearLanPlayers();
+    this.bombState = modeCfg.hasBomb ? 'carried' : 'none';
+    this.plantedSite = null;
+    this.bombTimer = GAME_CONFIG.bombTime;
+    this.bombBeepAccum = 0;
+    this.bombMesh.visible = false;
+    this.bombGlowRing.visible = false;
+    this.spectateTarget = null;
+    this.phase = 'buy';
+    this.phaseTimer = modeCfg.buyTime;
+
+    // Assign deterministic spawn slot indices per team
+    const slotCounters = { ct: 0, t: 0 };
+    const spawnById = new Map();
+    for (const r of this.lanRoster) {
+      const t = r.team === 't' ? 't' : 'ct';
+      const idx = slotCounters[t]++;
+      const spList = this.mapDef.spawns[t];
+      spawnById.set(r.id, spList[idx % spList.length]);
+    }
+
+    // Reset local player
+    const mySpawn = spawnById.get(this.lanSelfId) || this.mapDef.spawns[this.playerTeam][0];
+    this.player.pos.set(mySpawn.x, 0, mySpawn.z);
+    this.player.vel.set(0, 0, 0);
+    this.player.yaw = mySpawn.yaw;
+    this.player.pitch = 0;
+    this.player.hp = 100;
+    if (this.player.armor < 50 || this.modeId === 'duel') this.player.armor = this.modeId === 'duel' ? 100 : 0;
+    this.player.alive = true;
+    this.player.onGround = true;
+    this.player.ads = false;
+    this.player.reloadTimer = 0;
+    this.player.fireCooldown = 0;
+    this.player.recoilPitch = 0;
+    this.player.recoilYaw = 0;
+    this.player.sprayIndex = 0;
+    this.player.sprayResetTimer = 0;
+    this.player.dynamicSpread = 0;
+    this.player.plantProgress = 0;
+    this.player.defuseProgress = 0;
+    this.player.hasBomb = modeCfg.hasBomb && pkt.bombCarrierId === this.lanSelfId;
+    this.player.slots.bomb = this.player.hasBomb ? 'bomb' : null;
+
+    if (this.modeId === 'duel' && this.duelWeaponId) {
+      const dw = WEAPONS[this.duelWeaponId];
+      if (dw.slot === 'primary') {
+        this.player.slots.primary = dw.id;
+        this.player.slots.pistol = this.playerTeam === 'ct' ? 'usp' : 'glock';
+      } else {
+        this.player.slots.primary = null;
+        this.player.slots.pistol = dw.id;
+      }
+      this._resetAmmoForPlayer();
+      this.selectSlot(dw.slot);
+    } else {
+      this.player.slots.pistol = this.playerTeam === 'ct' ? 'usp' : 'glock';
+      this._resetAmmoForPlayer();
+      this.selectSlot(this.player.slots.primary ? 'primary' : 'pistol');
+    }
+
+    this.operators = [
+      {
+        isPlayer: true,
+        id: this.lanSelfId,
+        team: this.player.team,
+        name: this.player.name,
+        pos: this.player.pos,
+        alive: true,
+        hasBomb: this.player.hasBomb,
+        spotted: false
+      }
+    ];
+
+    // Spawn remote human players
+    for (const r of this.lanRoster) {
+      if (r.id === this.lanSelfId) continue;
+      const sp = spawnById.get(r.id) || this.mapDef.spawns[r.team][0];
+      const meshObj = createOperatorMesh(r.team, true);
+      const startW = this.duelWeaponId || (r.team === 'ct' ? 'm4a1' : 'ak47');
+      meshObj.setWeapon(startW);
+      meshObj.root.position.set(sp.x, 0, sp.z);
+      meshObj.root.rotation.y = sp.yaw + Math.PI;
+      // Add floating name tag above allies so teammates are unmistakable!
+      if (r.team === this.playerTeam) {
+        meshObj.root.add(createNameTagSprite(r.name, r.team));
+      }
+      meshObj.root.traverse((c) => {
+        if (c.isMesh) {
+          c.userData.remotePlayerId = r.id;
+          c.userData.operatorRoot = meshObj.root;
+        }
+      });
+      this.gameScene.add(meshObj.root);
+
+      const rp = {
+        isRemote: true,
+        id: r.id,
+        name: r.name || r.id,
+        team: r.team,
+        meshObj,
+        pos: new THREE.Vector3(sp.x, 0, sp.z),
+        targetPos: new THREE.Vector3(sp.x, 0, sp.z),
+        yaw: sp.yaw,
+        targetYaw: sp.yaw,
+        hp: 100,
+        alive: true,
+        hasBomb: modeCfg.hasBomb && pkt.bombCarrierId === r.id,
+        weaponId: startW,
+        walkPhase: 0,
+        muzzleTimer: 0,
+        deathTime: 0,
+        spotted: true
+      };
+      this.lanPlayers.set(r.id, rp);
+      this.lanMeshes.set(meshObj.root, rp);
+      this.operators.push(rp);
+    }
+
+    // Host optionally fills empty slots with bots
+    if (this.lanRole === 'host' && this.lanFillBots) {
+      ['ct', 't'].forEach((teamId) => {
+        const used = slotCounters[teamId];
+        const spList = this.mapDef.spawns[teamId];
+        const names = [...TEAMS[teamId].names];
+        const diff = DIFFICULTY[teamId === this.playerTeam ? this.allyDiffId : this.enemyDiffId];
+        for (let i = used; i < modeCfg.teamSize; i++) {
+          const sp = spList[i % spList.length];
+          const meshObj = createOperatorMesh(teamId, true);
+          const wId = this._pickBotWeapon(teamId);
+          meshObj.setWeapon(wId);
+          meshObj.root.position.set(sp.x, 0, sp.z);
+          meshObj.root.rotation.y = sp.yaw + Math.PI;
+          this.gameScene.add(meshObj.root);
+          const bot = {
+            isPlayer: false,
+            id: `bot_${teamId}_${i}`,
+            name: names[i % names.length],
+            team: teamId,
+            meshObj,
+            pos: new THREE.Vector3(sp.x, 0, sp.z),
+            yaw: sp.yaw,
+            hp: diff.botHp,
+            alive: true,
+            weaponId: wId,
+            hasBomb: false,
+            spotted: false,
+            spottedTimer: 0,
+            deathTime: 0,
+            fireCooldown: 0.35 + Math.random() * 0.35,
+            reactionTimer: 0,
+            targetEnemy: null,
+            lastKnownPos: null,
+            memoryTimer: 0,
+            path: [],
+            pathIdx: 0,
+            lane: ['long', 'mid', 'west'][i % 3],
+            walkPhase: Math.random() * 6,
+            strafeDir: Math.random() > 0.5 ? 1 : -1,
+            strafeTimer: 1.1,
+            muzzleTimer: 0,
+            hitFlash: 0,
+            planting: false,
+            defusing: false,
+            actionTimer: 0,
+            stuckTimer: 0,
+            stuckPos: new THREE.Vector3(sp.x, 0, sp.z),
+            unstuckTimer: 0,
+            unstuckDir: 1
+          };
+          this.bots.push(bot);
+          this.operators.push(bot);
+          this.botMeshes.set(meshObj.root, bot);
+          this._assignInitialBotPath(bot, this.mapDef.sites?.[0]?.id || null);
+        }
+      });
+    }
+
+    const hint = this.modeId === 'duel'
+      ? `LAN Дуэль · Оружие: ${WEAPONS[this.duelWeaponId]?.name || 'АВТО'}`
+      : `LAN · ${this.playerTeam.toUpperCase()} · ${this.mapDef.name}`;
+    this.ui.onBanner?.(`РАУНД ${this.roundNum}`, hint, 2.2);
+    this.ui.onKillFeedClear?.();
+  }
+
+  handleLanMessage(from, msg) {
+    if (!this.isLan || !msg || !msg.t) return;
+
+    // Host relays client messages to everyone else!
+    if (this.lanRole === 'host' && from !== 'host') {
+      if (msg.t === 'ps') {
+        msg.id = from;
+        this.lanTransport?.broadcast(msg, from);
+      } else if (msg.t === 'shot') {
+        msg.id = from;
+        this.lanTransport?.broadcast(msg, from);
+      } else if (msg.t === 'hit') {
+        const attacker = this.lanPlayers.get(from);
+        this._hostHandleRemoteHit(attacker, msg);
+        return;
+      } else if (msg.t === 'plant') {
+        const planter = this.lanPlayers.get(from);
+        if (this.bombState === 'carried') {
+          this._plantBomb(msg.x, msg.z, planter, msg.siteId || 'A');
+          this.lanTransport?.broadcast({ t: 'bomb', state: 'planted', x: msg.x, z: msg.z, siteId: msg.siteId || 'A' });
+        }
+        return;
+      } else if (msg.t === 'defuse') {
+        if (this.bombState === 'planted') {
+          const def = this.lanPlayers.get(from);
+          this._defuseBomb(def);
+        }
+        return;
+      } else if (msg.t === 'pickup') {
+        if (this.bombState === 'dropped') {
+          const p = this.lanPlayers.get(from);
+          if (p) {
+            this.bombState = 'carried';
+            p.hasBomb = true;
+            this.bombMesh.visible = false;
+            this.bombGlowRing.visible = false;
+            this.lanTransport?.broadcast({ t: 'bomb', state: 'carried', carrierId: from });
+          }
+        }
+        return;
+      }
+    }
+
+    // Apply incoming messages on BOTH host and client
+    if (msg.t === 'roundStart') {
+      this._applyLanRoundStart(msg);
+    } else if (msg.t === 'ps' && msg.id && msg.id !== this.lanSelfId) {
+      const rp = this.lanPlayers.get(msg.id);
+      if (rp) {
+        rp.targetPos.set(msg.x, msg.y, msg.z);
+        rp.targetYaw = msg.yaw;
+        rp.hp = msg.hp ?? rp.hp;
+        if (msg.wId && msg.wId !== rp.weaponId) {
+          rp.weaponId = msg.wId;
+          rp.meshObj.setWeapon(msg.wId);
+        }
+        if (msg.alive === false && rp.alive) {
+          this._markRemoteDead(rp);
+        }
+      }
+    } else if (msg.t === 'shot' && msg.id !== this.lanSelfId) {
+      const rp = this.lanPlayers.get(msg.id);
+      if (rp) rp.muzzleTimer = 0.06;
+      const fromV = new THREE.Vector3(msg.fx, msg.fy, msg.fz);
+      const toV = new THREE.Vector3(msg.tx, msg.ty, msg.tz);
+      this._spawnTracer(fromV, toV, 0xffd27a);
+      const d = fromV.distanceTo(this.player.pos);
+      this.sound.playShot(msg.wId || 'm4a1', Math.max(0.08, Math.min(0.65, 1 - d / 48)));
+    } else if (msg.t === 'dmg' && msg.targetId === this.lanSelfId) {
+      const att = this.lanPlayers.get(msg.killerId) || { name: msg.killerName || 'ENEMY', team: msg.killerTeam || 't', pos: this.player.pos };
+      this._damagePlayer(msg.dmg, att, !!msg.head, msg.weapon || 'AK-47', true);
+    } else if (msg.t === 'kill') {
+      const vic = msg.victimId === this.lanSelfId ? this.operators[0] : this.lanPlayers.get(msg.victimId);
+      if (vic && vic.isRemote && vic.alive) this._markRemoteDead(vic);
+      if (msg.victimId === this.lanSelfId && this.player.alive) {
+        this.player.alive = false;
+        this.player.hp = 0;
+        this.matchStats.deaths++;
+      }
+      if (msg.killerId === this.lanSelfId && msg.victimId !== this.lanSelfId) {
+        this.matchStats.kills++;
+        if (msg.head) this.matchStats.headshots++;
+      }
+      this.ui.onKillFeed?.({
+        killer: msg.killerName || '?',
+        killerTeam: msg.killerTeam || 'ct',
+        victim: msg.victimId === this.lanSelfId ? 'ВЫ' : (msg.victimName || '?'),
+        victimTeam: msg.victimTeam || 't',
+        weapon: msg.weapon || '',
+        headshot: !!msg.head
+      });
+    } else if (msg.t === 'phase') {
+      this.phase = msg.phase;
+      this.phaseTimer = msg.timer;
+      if (msg.score) this.score = { ...msg.score };
+      if (msg.phase === 'live') {
+        this.ui.onBuyPhaseEnd?.();
+        this.ui.onBanner?.('В БОЙ!', 'LAN матч начался!', 1.2);
+      }
+    } else if (msg.t === 'bomb') {
+      if (msg.state === 'planted') {
+        this.bombState = 'planted';
+        this.plantedSite = msg.siteId || 'A';
+        this.phase = 'planted';
+        this.bombTimer = GAME_CONFIG.bombTime;
+        this.bombBeepAccum = 0;
+        this.bombPos.set(msg.x, 0.08, msg.z);
+        this.bombMesh.position.set(msg.x, 0.1, msg.z);
+        this.bombMesh.visible = true;
+        this.bombGlowRing.position.set(msg.x, 0.05, msg.z);
+        this.bombGlowRing.visible = true;
+        this.sound.playBombPlant();
+        this.ui.onBanner?.('БОМБА УСТАНОВЛЕНА!', `35 сек. до взрыва на точке ${this.plantedSite}`, 2.2);
+      } else if (msg.state === 'dropped') {
+        this._dropBomb(msg.x, msg.z);
+      } else if (msg.state === 'carried') {
+        this.bombState = 'carried';
+        this.bombMesh.visible = false;
+        this.bombGlowRing.visible = false;
+        this.player.hasBomb = msg.carrierId === this.lanSelfId;
+        this.player.slots.bomb = this.player.hasBomb ? 'bomb' : null;
+        for (const rp of this.lanPlayers.values()) rp.hasBomb = rp.id === msg.carrierId;
+      } else if (msg.state === 'defused') {
+        this.bombState = 'defused';
+        this.bombMesh.visible = false;
+        this.bombGlowRing.visible = false;
+        this.sound.playDefuse();
+      } else if (msg.state === 'exploded') {
+        this._explodeBomb();
+      }
+    } else if (msg.t === 'roundEnd') {
+      this.score = msg.score ? { ...msg.score } : this.score;
+      this.phase = 'postRound';
+      this.phaseTimer = GAME_CONFIG.postRoundTime;
+      const won = msg.winner === this.playerTeam;
+      this.sound.playRoundEnd(won);
+      this.ui.onBanner?.(
+        msg.winner === 'ct' ? 'ПОБЕДА СПЕЦНАЗА' : 'ПОБЕДА АТАКИ',
+        msg.reason || '',
+        GAME_CONFIG.postRoundTime - 0.3
+      );
+    } else if (msg.t === 'matchEnd') {
+      this.phase = 'matchEnd';
+      this.score = msg.score ? { ...msg.score } : this.score;
+      const won = msg.winner === this.playerTeam;
+      this.ui.onMatchEnd?.({
+        won,
+        isRanked: false,
+        isLan: true,
+        modeLabel: `LAN · ${GAME_MODES[this.modeId]?.short || ''}`,
+        mapName: this.mapDef.name,
+        scoreCt: this.score.ct,
+        scoreT: this.score.t,
+        stats: this.matchStats
+      });
+    }
+  }
+
+  _hostHandleRemoteHit(attacker, msg) {
+    if (!attacker || !msg.targetId) return;
+    if (msg.targetId === this.lanSelfId) {
+      this._damagePlayer(msg.dmg, attacker, !!msg.head, msg.weapon || '');
+      return;
+    }
+    const target = this.lanPlayers.get(msg.targetId);
+    if (!target || !target.alive) return;
+    target.hp -= msg.dmg;
+    this.lanTransport?.sendToClient(msg.targetId, {
+      t: 'dmg',
+      targetId: msg.targetId,
+      dmg: msg.dmg,
+      head: !!msg.head,
+      weapon: msg.weapon || '',
+      killerId: attacker.id,
+      killerName: attacker.name,
+      killerTeam: attacker.team
+    });
+    if (target.hp <= 0) {
+      this._markRemoteDead(target);
+      const killPkt = {
+        t: 'kill',
+        killerId: attacker.id,
+        killerName: attacker.name,
+        killerTeam: attacker.team,
+        victimId: target.id,
+        victimName: target.name,
+        victimTeam: target.team,
+        weapon: msg.weapon || '',
+        head: !!msg.head
+      };
+      this.lanTransport?.broadcast(killPkt);
+      this.handleLanMessage('host', killPkt);
+    }
+  }
+
+  _markRemoteDead(rp) {
+    rp.alive = false;
+    rp.hp = 0;
+    rp.deathTime = 0;
+    rp.meshObj.root.traverse((c) => {
+      if (c.isMesh) {
+        c.userData.hitbox = null;
+        c.userData.remotePlayerId = null;
+      }
+    });
+    if (this.lanRole === 'host' && rp.hasBomb && this.bombState === 'carried') {
+      rp.hasBomb = false;
+      this._dropBomb(rp.pos.x, rp.pos.z);
+      this.lanTransport?.broadcast({ t: 'bomb', state: 'dropped', x: rp.pos.x, z: rp.pos.z });
+    }
+  }
+
+  handleLanDisconnect(clientId) {
+    const rp = this.lanPlayers.get(clientId);
+    if (rp) {
+      this.gameScene.remove(rp.meshObj.root);
+      this.lanPlayers.delete(clientId);
+      this.lanMeshes.delete(rp.meshObj.root);
+      this.operators = this.operators.filter((o) => o.id !== clientId);
+    }
+    this.lanRoster = this.lanRoster.filter((r) => r.id !== clientId);
   }
 
   setPaused(flag) {
@@ -612,12 +1133,25 @@ export class LowStrikeEngine {
     if (!wId) return;
     this.player.activeSlot = slot;
     this.player.reloadTimer = 0;
+    this.player.inspectTimer = 0;
+    this.player.slashTimer = 0;
+    this.player.drawDuration = wId === 'knife' ? 0.62 : 0.44;
+    this.player.drawTimer = this.player.drawDuration;
     this.player.ads = false;
     this.ui.onScope?.(false);
     this.camera.fov = this.baseFov;
     this.camera.updateProjectionMatrix();
     this.viewModel.setWeapon(wId);
     this.ui.onWeaponChange?.(slot, wId, this.player.slots);
+  }
+
+  triggerInspect() {
+    if (this.mode !== 'playing' || !this.player.alive) return;
+    const p = this.player;
+    if (p.reloadTimer > 0 || p.drawTimer > 0.1 || p.ads) return;
+    const w = this.getActiveWeapon();
+    p.inspectDuration = w.id === 'knife' ? 2.6 : 2.2;
+    p.inspectTimer = p.inspectDuration;
   }
 
   getActiveWeapon() {
@@ -634,6 +1168,7 @@ export class LowStrikeEngine {
     if (this.mode !== 'playing' || !this.player.alive) return;
     const w = this.getActiveWeapon();
     if (w.id === 'knife' || w.id === 'bomb') return;
+    this.player.inspectTimer = 0;
     this.player.ads = !this.player.ads;
     this.camera.fov = this.player.ads ? w.adsFov : this.baseFov;
     this.camera.updateProjectionMatrix();
@@ -646,6 +1181,7 @@ export class LowStrikeEngine {
     if (!w.reloadTime) return;
     const st = this.player.ammo[w.id];
     if (!st || st.mag >= w.magSize || st.reserve <= 0 || this.player.reloadTimer > 0) return;
+    this.player.inspectTimer = 0;
     this.player.reloadTimer = w.reloadTime;
     this.player.ads = false;
     this.camera.fov = this.baseFov;
@@ -669,6 +1205,10 @@ export class LowStrikeEngine {
   pickupDroppedBomb() {
     if (this.bombState !== 'dropped' || !this.player.alive || this.player.team !== 't') return;
     if (this.player.pos.distanceTo(this.bombPos) < 2.8) {
+      if (this.isLan && this.lanRole === 'client') {
+        this.lanTransport?.sendToHost({ t: 'pickup' });
+        return;
+      }
       this.bombState = 'carried';
       this.player.hasBomb = true;
       this.player.slots.bomb = 'bomb';
@@ -677,7 +1217,10 @@ export class LowStrikeEngine {
       this.bombMesh.visible = false;
       this.bombGlowRing.visible = false;
       this.sound.playBuy();
-      this.ui.onBanner?.('C4 ПОДОБРАНА', 'Доставьте её на точку A', 1.6);
+      this.ui.onBanner?.('C4 ПОДОБРАНА', 'Доставьте её на точку', 1.6);
+      if (this.isLan && this.lanRole === 'host') {
+        this.lanTransport?.broadcast({ t: 'bomb', state: 'carried', carrierId: this.lanSelfId });
+      }
     }
   }
 
@@ -773,9 +1316,15 @@ export class LowStrikeEngine {
   }
 
   _updateMatch(dt) {
-    this._updatePhase(dt);
+    if (!this.isLan || this.lanRole === 'host') {
+      this._updatePhase(dt);
+      this._updateBots(dt);
+    }
     this._updatePlayer(dt);
-    this._updateBots(dt);
+    if (this.isLan) {
+      this._updateRemotePlayers(dt);
+      this._updateLanNetwork(dt);
+    }
     this._updateBomb(dt);
     this._updateFx(dt);
 
@@ -786,6 +1335,71 @@ export class LowStrikeEngine {
     if (this._uiAccum >= 0.05) {
       this._uiAccum = 0;
       this._emitHud();
+    }
+  }
+
+  _updateRemotePlayers(dt) {
+    for (const rp of this.lanPlayers.values()) {
+      if (!rp.alive) {
+        rp.deathTime = Math.min(1, rp.deathTime + dt * 3.8);
+        rp.meshObj.root.rotation.x = -rp.deathTime * (Math.PI / 2 - 0.08);
+        rp.meshObj.root.position.y = -rp.deathTime * 0.14;
+        continue;
+      }
+      const prevX = rp.pos.x;
+      const prevZ = rp.pos.z;
+      rp.pos.lerp(rp.targetPos, Math.min(1, dt * 16));
+      let dYaw = rp.targetYaw - rp.yaw;
+      while (dYaw > Math.PI) dYaw -= Math.PI * 2;
+      while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+      rp.yaw += dYaw * Math.min(1, dt * 16);
+
+      const moved = Math.hypot(rp.pos.x - prevX, rp.pos.z - prevZ);
+      if (moved > 0.008) rp.walkPhase += dt * 11;
+      const swing = moved > 0.008 ? Math.sin(rp.walkPhase) * 0.45 : 0;
+      rp.meshObj.leftLeg.rotation.x = swing;
+      rp.meshObj.rightLeg.rotation.x = -swing;
+
+      rp.meshObj.root.position.set(rp.pos.x, rp.pos.y, rp.pos.z);
+      rp.meshObj.root.rotation.y = rp.yaw + Math.PI;
+      rp.muzzleTimer = Math.max(0, rp.muzzleTimer - dt);
+      rp.meshObj.muzzle.visible = rp.muzzleTimer > 0;
+    }
+  }
+
+  _updateLanNetwork(dt) {
+    if (!this.lanTransport) return;
+    // Send our own player state at ~20 Hz
+    this._lanSyncAccum += dt;
+    if (this._lanSyncAccum >= 0.05) {
+      this._lanSyncAccum = 0;
+      const p = this.player;
+      const wId = this.getActiveWeapon().id;
+      this.lanTransport.emitNet({
+        t: 'ps',
+        id: this.lanSelfId,
+        x: Number(p.pos.x.toFixed(2)),
+        y: Number(p.pos.y.toFixed(2)),
+        z: Number(p.pos.z.toFixed(2)),
+        yaw: Number(p.yaw.toFixed(3)),
+        hp: Math.ceil(p.hp),
+        alive: p.alive,
+        wId
+      });
+    }
+
+    // Host broadcasts phase timer every 0.5s
+    if (this.lanRole === 'host') {
+      this._lanTickAccum += dt;
+      if (this._lanTickAccum >= 0.5) {
+        this._lanTickAccum = 0;
+        this.lanTransport.broadcast({
+          t: 'phase',
+          phase: this.phase,
+          timer: Number(this.phaseTimer.toFixed(1)),
+          score: this.score
+        });
+      }
     }
   }
 
@@ -847,6 +1461,22 @@ export class LowStrikeEngine {
             };
           }
 
+          if (this.isLan && this.lanRole === 'host') {
+            const winner = this.score.ct >= modeCfg.roundsToWin ? 'ct' : 't';
+            this.lanTransport?.broadcast({ t: 'matchEnd', winner, score: { ...this.score } });
+            this.ui.onMatchEnd?.({
+              won,
+              isRanked: false,
+              isLan: true,
+              modeLabel: `LAN · ${modeCfg.short}`,
+              mapName: this.mapDef.name,
+              scoreCt: this.score.ct,
+              scoreT: this.score.t,
+              stats: this.matchStats
+            });
+            return;
+          }
+
           this.ui.onMatchEnd?.({
             won,
             modeId: this.modeId,
@@ -859,7 +1489,8 @@ export class LowStrikeEngine {
           });
         } else {
           this.roundNum++;
-          this._startRound();
+          if (this.isLan && this.lanRole === 'host') this._startLanRoundHost();
+          else this._startRound();
         }
       }
     }
@@ -892,6 +1523,9 @@ export class LowStrikeEngine {
       `${reason} · +$${reward}`,
       GAME_CONFIG.postRoundTime - 0.3
     );
+    if (this.isLan && this.lanRole === 'host') {
+      this.lanTransport?.broadcast({ t: 'roundEnd', winner, reason, score: { ...this.score } });
+    }
   }
 
   // --- Player Update ---
@@ -1032,7 +1666,14 @@ export class LowStrikeEngine {
       if (Math.random() < dt * 3.5) this.sound.playBombBeep(0.15);
       if (p.plantProgress >= 1) {
         p.plantProgress = 0;
-        this._plantBomb(p.pos.x, p.pos.z, this.operators[0], site.id);
+        if (this.isLan && this.lanRole === 'client') {
+          this.lanTransport?.sendToHost({ t: 'plant', x: p.pos.x, z: p.pos.z, siteId: site.id });
+        } else {
+          this._plantBomb(p.pos.x, p.pos.z, this.operators[0], site.id);
+          if (this.isLan && this.lanRole === 'host') {
+            this.lanTransport?.broadcast({ t: 'bomb', state: 'planted', x: p.pos.x, z: p.pos.z, siteId: site.id });
+          }
+        }
       }
     } else {
       p.plantProgress = 0;
@@ -1043,7 +1684,11 @@ export class LowStrikeEngine {
       p.defuseProgress += dt / defTime;
       if (p.defuseProgress >= 1) {
         p.defuseProgress = 0;
-        this._defuseBomb(this.operators[0]);
+        if (this.isLan && this.lanRole === 'client') {
+          this.lanTransport?.sendToHost({ t: 'defuse' });
+        } else {
+          this._defuseBomb(this.operators[0]);
+        }
       }
     } else {
       p.defuseProgress = 0;
@@ -1066,6 +1711,8 @@ export class LowStrikeEngine {
 
     if (w.id === 'knife') {
       p.fireCooldown = w.fireRate;
+      p.inspectTimer = 0;
+      p.slashTimer = 0.28;
       this.sound.playShot('knife', 0.8);
       this.viewModel.gunHolder.position.z = -0.14;
       this.raycaster.setFromCamera(new THREE.Vector2(0, 0), this.camera);
@@ -1089,6 +1736,7 @@ export class LowStrikeEngine {
     }
 
     st.mag--;
+    p.inspectTimer = 0;
     p.fireCooldown = w.fireRate;
     p.muzzleTimer = 0.055;
     p.shake = Math.min(1.0, p.shake + (w.id === 'awp' ? 0.9 : 0.25));
@@ -1133,13 +1781,79 @@ export class LowStrikeEngine {
     if (hits.length > 0) {
       const hit = hits[0];
       this._spawnTracer(startWorld, hit.point, 0xffe08a);
+      if (this.isLan) {
+        this.lanTransport?.emitNet({
+          t: 'shot',
+          id: this.lanSelfId,
+          wId: w.id,
+          fx: Number(startWorld.x.toFixed(2)),
+          fy: Number(startWorld.y.toFixed(2)),
+          fz: Number(startWorld.z.toFixed(2)),
+          tx: Number(hit.point.x.toFixed(2)),
+          ty: Number(hit.point.y.toFixed(2)),
+          tz: Number(hit.point.z.toFixed(2))
+        });
+      }
       if (hit.object.userData.hitbox) {
-        const bot = this.botMeshes.get(hit.object.userData.operatorRoot);
-        if (bot && bot.alive) {
-          const isHead = hit.object.userData.hitbox === 'head';
-          const isLeg = hit.object.userData.hitbox === 'leg';
-          const dmg = w.damage * (isHead ? w.headMult : isLeg ? 0.72 : 1.0);
-          this._damageBot(bot, dmg, isHead, this.operators[0], w.name, hit.point);
+        const isHead = hit.object.userData.hitbox === 'head';
+        const isLeg = hit.object.userData.hitbox === 'leg';
+        const dmg = w.damage * (isHead ? w.headMult : isLeg ? 0.72 : 1.0);
+        const rp = this.lanMeshes.get(hit.object.userData.operatorRoot);
+        if (rp && rp.alive) {
+          this._spawnParticles(hit.point, isHead ? 0xffaa22 : 0xd94432, isHead ? 9 : 6, 3.6);
+          this.sound.playHit(isHead);
+          this.ui.onHitmarker?.(isHead);
+          if (this.lanRole === 'host') {
+            rp.hp -= dmg;
+            this.lanTransport?.sendToClient(rp.id, {
+              t: 'dmg',
+              targetId: rp.id,
+              dmg,
+              head: isHead,
+              weapon: w.name,
+              killerId: this.lanSelfId,
+              killerName: this.player.name,
+              killerTeam: this.player.team
+            });
+            if (rp.hp <= 0) {
+              this._markRemoteDead(rp);
+              this.matchStats.kills++;
+              if (isHead) this.matchStats.headshots++;
+              const killPkt = {
+                t: 'kill',
+                killerId: this.lanSelfId,
+                killerName: this.player.name,
+                killerTeam: this.player.team,
+                victimId: rp.id,
+                victimName: rp.name,
+                victimTeam: rp.team,
+                weapon: w.name,
+                head: isHead
+              };
+              this.lanTransport?.broadcast(killPkt);
+              this.ui.onKillFeed?.({
+                killer: 'ВЫ',
+                killerTeam: this.player.team,
+                victim: rp.name,
+                victimTeam: rp.team,
+                weapon: w.name,
+                headshot: isHead
+              });
+            }
+          } else {
+            this.lanTransport?.sendToHost({
+              t: 'hit',
+              targetId: rp.id,
+              dmg,
+              head: isHead,
+              weapon: w.name
+            });
+          }
+        } else {
+          const bot = this.botMeshes.get(hit.object.userData.operatorRoot);
+          if (bot && bot.alive) {
+            this._damageBot(bot, dmg, isHead, this.operators[0], w.name, hit.point);
+          }
         }
       } else {
         const col = hit.object.userData.surface === 'wood' ? 0xb5864c : 0xe3d1ae;
@@ -1149,6 +1863,19 @@ export class LowStrikeEngine {
       const dir = new THREE.Vector3();
       dir.copy(this.raycaster.ray.direction).multiplyScalar(65).add(startWorld);
       this._spawnTracer(startWorld, dir, 0xffe08a);
+      if (this.isLan) {
+        this.lanTransport?.emitNet({
+          t: 'shot',
+          id: this.lanSelfId,
+          wId: w.id,
+          fx: Number(startWorld.x.toFixed(2)),
+          fy: Number(startWorld.y.toFixed(2)),
+          fz: Number(startWorld.z.toFixed(2)),
+          tx: Number(dir.x.toFixed(2)),
+          ty: Number(dir.y.toFixed(2)),
+          tz: Number(dir.z.toFixed(2))
+        });
+      }
     }
 
     this.raycaster.far = Infinity;
@@ -1161,6 +1888,9 @@ export class LowStrikeEngine {
     const arr = [];
     for (const b of this.bots) {
       if (b.alive && b.team !== myTeam) arr.push(b.meshObj.root);
+    }
+    for (const rp of this.lanPlayers.values()) {
+      if (rp.alive && rp.team !== myTeam) arr.push(rp.meshObj.root);
     }
     return arr;
   }
@@ -1208,7 +1938,7 @@ export class LowStrikeEngine {
     }
   }
 
-  _damagePlayer(amount, attacker, isHead, weaponName) {
+  _damagePlayer(amount, attacker, isHead, weaponName, fromLanNet = false) {
     const p = this.player;
     if (!p.alive || this.phase === 'postRound') return;
     // Armor absorbs 45%
@@ -1241,6 +1971,23 @@ export class LowStrikeEngine {
         p.hasBomb = false;
         p.slots.bomb = null;
         this._dropBomb(p.pos.x, p.pos.z);
+        if (this.isLan && this.lanRole === 'host') {
+          this.lanTransport?.broadcast({ t: 'bomb', state: 'dropped', x: p.pos.x, z: p.pos.z });
+        }
+      }
+      if (this.isLan && this.lanRole === 'host') {
+        const killPkt = {
+          t: 'kill',
+          killerId: attacker?.id || '',
+          killerName: attacker?.name || 'BOT',
+          killerTeam: attacker?.team || 't',
+          victimId: this.lanSelfId,
+          victimName: p.name,
+          victimTeam: p.team,
+          weapon: weaponName,
+          head: !!isHead
+        };
+        this.lanTransport?.broadcast(killPkt);
       }
       this.ui.onKillFeed?.({
         killer: attacker?.name || 'BOT',
@@ -1643,6 +2390,9 @@ export class LowStrikeEngine {
       this.player.cash = Math.min(GAME_CONFIG.maxCash, this.player.cash + GAME_CONFIG.defuseReward);
       this.matchStats.plants++;
     }
+    if (this.isLan && this.lanRole === 'host') {
+      this.lanTransport?.broadcast({ t: 'bomb', state: 'defused' });
+    }
     this._endRound('ct', 'БОМБА ОБЕЗВРЕЖЕНА');
   }
 
@@ -1837,22 +2587,95 @@ export class LowStrikeEngine {
 
   _updateViewModel(dt) {
     const p = this.player;
+    const wId = this.getActiveWeapon().id;
+    const isKnife = wId === 'knife';
+
     this.viewModel.muzzle.visible = p.muzzleTimer > 0;
     if (p.muzzleTimer > 0) this.viewModel.muzzle.rotation.z += dt * 30;
+
+    // Tick animation timers
+    if (p.drawTimer > 0) p.drawTimer = Math.max(0, p.drawTimer - dt);
+    if (p.inspectTimer > 0) p.inspectTimer = Math.max(0, p.inspectTimer - dt);
+    if (p.slashTimer > 0) p.slashTimer = Math.max(0, p.slashTimer - dt);
 
     // Smooth return from recoil kick
     this.viewModel.gunHolder.position.z += (0 - this.viewModel.gunHolder.position.z) * Math.min(1, dt * 16);
 
-    // Reload dip animation
-    const reloadDip = p.reloadTimer > 0 ? Math.sin(p.reloadTimer * 3.5) * 0.16 - 0.18 : 0;
+    // Base idle / walk bob
     const moving = Math.hypot(p.vel.x, p.vel.z) > 0.8 && p.onGround;
     const bobX = moving ? Math.cos(p.bobTime) * 0.012 : 0;
     const bobY = moving ? Math.abs(Math.sin(p.bobTime)) * 0.014 : 0;
+    const reloadDip = p.reloadTimer > 0 ? Math.sin(p.reloadTimer * 3.5) * 0.16 - 0.18 : 0;
+
+    let animX = 0;
+    let animY = 0;
+    let animZ = 0;
+    let rotX = p.reloadTimer > 0 ? -0.42 : 0;
+    let rotY = 0;
+    let rotZ = 0;
+
+    // 1. CS2-style Draw Animation
+    if (p.drawTimer > 0) {
+      const t = 1 - p.drawTimer / p.drawDuration; // 0 -> 1
+      const easeOut = 1 - Math.pow(1 - t, 3);
+      if (isKnife) {
+        // Bayonet flick-up with smooth wrist spin
+        animY += (1 - easeOut) * -0.26;
+        animX += Math.sin(t * Math.PI) * -0.09;
+        rotX += (1 - easeOut) * -0.95;
+        rotY += Math.sin(t * Math.PI) * 0.72;
+        rotZ += Math.sin(t * Math.PI) * -0.65;
+      } else {
+        // Clean rifle/pistol pull-up
+        animY += (1 - easeOut) * -0.22;
+        rotX += (1 - easeOut) * -0.55;
+        rotZ += (1 - easeOut) * -0.28;
+      }
+    }
+
+    // 2. CS2-style Inspect Animation (knife blade flip vs weapon side profile)
+    if (p.inspectTimer > 0) {
+      const t = 1 - p.inspectTimer / p.inspectDuration; // 0 -> 1
+      const env = Math.sin(Math.min(1, t * 4.5) * Math.PI * 0.5) * Math.sin(Math.min(1, (1 - t) * 4.5) * Math.PI * 0.5);
+      if (isKnife) {
+        const flip = Math.sin(t * Math.PI * 2);
+        animX += -0.10 * env;
+        animY += 0.055 * env;
+        animZ += -0.04 * env;
+        rotY += (1.12 + flip * 0.55) * env;
+        rotZ += (0.48 * flip - 0.18) * env;
+        rotX += 0.16 * env;
+      } else {
+        const look = Math.sin(t * Math.PI * 2);
+        animX += -0.12 * env;
+        animY += 0.045 * env;
+        rotY += (0.85 - Math.max(0, -look) * 0.28) * env;
+        rotZ += (0.28 + look * 0.22) * env;
+        rotX += -0.08 * env;
+      }
+    }
+
+    // 3. Knife Slash Swing
+    if (isKnife && p.slashTimer > 0) {
+      const t = 1 - p.slashTimer / 0.28; // 0 -> 1
+      const swing = Math.sin(t * Math.PI);
+      animX += -swing * 0.22;
+      animY += -swing * 0.06;
+      rotY += swing * 0.78;
+      rotZ += swing * 0.92;
+      rotX += -swing * 0.32;
+    }
+
     const targetX = p.ads ? 0.0 : 0.28;
     const targetY = p.ads ? -0.20 : -0.26;
-    this.viewModel.root.position.x += (targetX + bobX - this.viewModel.root.position.x) * Math.min(1, dt * 14);
-    this.viewModel.root.position.y += (targetY - bobY + reloadDip - this.viewModel.root.position.y) * Math.min(1, dt * 14);
-    this.viewModel.root.rotation.x += ((p.reloadTimer > 0 ? -0.42 : 0) - this.viewModel.root.rotation.x) * Math.min(1, dt * 10);
+    const targetZ = -0.44;
+    const lerp = Math.min(1, dt * 15);
+    this.viewModel.root.position.x += (targetX + bobX + animX - this.viewModel.root.position.x) * lerp;
+    this.viewModel.root.position.y += (targetY - bobY + reloadDip + animY - this.viewModel.root.position.y) * lerp;
+    this.viewModel.root.position.z += (targetZ + animZ - this.viewModel.root.position.z) * lerp;
+    this.viewModel.root.rotation.x += (rotX - this.viewModel.root.rotation.x) * lerp;
+    this.viewModel.root.rotation.y += (rotY - this.viewModel.root.rotation.y) * lerp;
+    this.viewModel.root.rotation.z += (rotZ - this.viewModel.root.rotation.z) * lerp;
   }
 
   _emitHud() {

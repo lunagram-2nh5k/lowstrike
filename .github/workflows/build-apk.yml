@@ -62,7 +62,7 @@ jobs:
           import os, re, textwrap
           from PIL import Image
 
-          # 1. Lock orientation to sensorLandscape in AndroidManifest.xml
+          # 1. Lock orientation to sensorLandscape & add LAN Wi-Fi permissions in AndroidManifest.xml
           manifest = "android/app/src/main/AndroidManifest.xml"
           with open(manifest, "r", encoding="utf-8") as f:
               text = f.read()
@@ -73,11 +73,30 @@ jobs:
                   text,
                   count=1
               )
+          for perm in [
+              "android.permission.INTERNET",
+              "android.permission.ACCESS_WIFI_STATE",
+              "android.permission.ACCESS_NETWORK_STATE",
+              "android.permission.CHANGE_WIFI_MULTICAST_STATE",
+          ]:
+              if perm not in text:
+                  text = text.replace(
+                      "</manifest>",
+                      f'    <uses-permission android:name="{perm}" />\n</manifest>'
+                  )
           with open(manifest, "w", encoding="utf-8") as f:
               f.write(text)
 
-          # 2. Enable immersive fullscreen in MainActivity.java
-          main_java = "android/app/src/main/java/com/chebustudio/lowstrike/MainActivity.java"
+          # 2. Copy LanBridgePlugin.java & register it in MainActivity.java + enable immersive fullscreen
+          import shutil
+          pkg_dir = "android/app/src/main/java/com/chebustudio/lowstrike"
+          os.makedirs(pkg_dir, exist_ok=True)
+          plugin_src = "android-plugin/LanBridgePlugin.java"
+          if os.path.exists(plugin_src):
+              shutil.copyfile(plugin_src, os.path.join(pkg_dir, "LanBridgePlugin.java"))
+              print("Copied LanBridgePlugin.java")
+
+          main_java = os.path.join(pkg_dir, "MainActivity.java")
           if os.path.exists(main_java):
               java_code = textwrap.dedent("""\
                   package com.chebustudio.lowstrike;
@@ -93,6 +112,7 @@ jobs:
                   public class MainActivity extends BridgeActivity {
                       @Override
                       protected void onCreate(Bundle savedInstanceState) {
+                          registerPlugin(LanBridgePlugin.class);
                           super.onCreate(savedInstanceState);
                           WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
                           hideSystemUI();
