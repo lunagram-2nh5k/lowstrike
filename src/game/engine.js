@@ -10,11 +10,13 @@ import { SoundEngine } from './audio.js';
 import {
   buildMap,
   SITE_A,
+  SITE_B,
   SPAWNS,
   WAYPOINT_MAP,
   findWaypointPath,
   nearestWaypoint,
   getZoneName
+  ,setActiveMap, ACTIVE_MAP
 } from './mapData.js';
 import {
   createOperatorMesh,
@@ -54,7 +56,11 @@ export class LowStrikeEngine {
     this.camera = new THREE.PerspectiveCamera(76, 16 / 9, 0.08, 220);
     this.gameScene.add(this.camera);
     this._setupLights(this.gameScene, 34);
-    const built = buildMap(this.gameScene);
+    let savedMap = 'dust';
+    try { savedMap = JSON.parse(localStorage.getItem('lowstrike_prefs') || '{}').rankedMap || 'dust'; } catch {}
+    setActiveMap(savedMap);
+    const built = buildMap(this.gameScene, savedMap);
+    this.mapGroup = built.mapGroup; this.activeMapId=savedMap;
     this.colliders = built.colliders;
     this.shootMeshes = built.shootMeshes;
 
@@ -97,6 +103,8 @@ export class LowStrikeEngine {
     this.playerTeam = 'ct';
     this.enemyDiffId = 'normal';
     this.allyDiffId = 'normal';
+    this.rankedMode = 'competitive';
+    this.teamSize = GAME_CONFIG.teamSize;
     this.baseFov = 76;
     this.autoFire = false;
 
@@ -261,11 +269,17 @@ export class LowStrikeEngine {
   }
 
   // --- Match Flow ---
-  startMatch(teamId, enemyDiffId, allyDiffId = enemyDiffId) {
+  startMatch(teamId, enemyDiffId, allyDiffId = enemyDiffId, rankedMode = 'competitive', mapId = 'dust') {
     this.sound.unlock();
     this.playerTeam = teamId;
     this.enemyDiffId = DIFFICULTY[enemyDiffId] ? enemyDiffId : 'normal';
     this.allyDiffId = DIFFICULTY[allyDiffId] ? allyDiffId : 'normal';
+    this.rankedMode = rankedMode;
+    this.teamSize = rankedMode === 'duel' ? 1 : rankedMode === 'duo' ? 2 : 5;
+    if (mapId !== this.activeMapId) {
+      this.gameScene.remove(this.mapGroup); setActiveMap(mapId);
+      const built=buildMap(this.gameScene,mapId); this.mapGroup=built.mapGroup; this.colliders=built.colliders; this.shootMeshes=built.shootMeshes; this.activeMapId=mapId;
+    }
     this.score = { ct: 0, t: 0 };
     this.roundNum = 1;
     this.matchStats = { kills: 0, deaths: 0, headshots: 0, plants: 0 };
@@ -385,7 +399,7 @@ export class LowStrikeEngine {
       const names = [...TEAMS[teamId].names];
       const startIdx = teamId === this.playerTeam ? 1 : 0;
       const diff = DIFFICULTY[teamId === this.playerTeam ? this.allyDiffId : this.enemyDiffId];
-      for (let i = startIdx; i < GAME_CONFIG.teamSize; i++) {
+      for (let i = startIdx; i < this.teamSize; i++) {
         const sp = spList[i % spList.length];
         const meshObj = createOperatorMesh(teamId, true);
         const wId = this._pickBotWeapon(teamId);
@@ -477,15 +491,15 @@ export class LowStrikeEngine {
     if (bot.team === 't') {
       let goal = 'site_a_center';
       if (bot.lane === 'long') goal = 'long_exit';
-      else if (bot.lane === 'west') goal = 'site_a_west';
+      else if (bot.lane === 'west' || ACTIVE_MAP.includes('mini') || ACTIVE_MAP.startsWith('duel')) goal = 'west_north';
       else goal = 'site_a_south';
       // Pick distinct waypoint to spread team naturally
-      const via = bot.lane === 'long' ? 'long_mid' : bot.lane === 'west' ? 'west_mid' : 'mid_s';
+      const via = bot.lane === 'long' ? 'long_mid' : bot.lane === 'west' || ACTIVE_MAP.includes('mini') || ACTIVE_MAP.startsWith('duel') ? 'west_mid' : 'mid_s';
       const p1 = findWaypointPath(startWp, via);
       const p2 = findWaypointPath(via, goal).slice(1);
       bot.path = [...p1, ...p2];
     } else {
-      const defendGoals = ['site_a_center', 'site_a_east', 'site_a_north', 'site_a_west'];
+      const defendGoals = ACTIVE_MAP.includes('mini') || ACTIVE_MAP.startsWith('duel') ? ['west_north','west_mid','mid_c','site_a_west'] : ['site_a_center', 'site_a_east', 'site_a_north', 'site_a_west','west_north'];
       const goal = defendGoals[Math.floor(Math.random() * defendGoals.length)];
       bot.path = findWaypointPath(startWp, goal);
     }
@@ -1400,7 +1414,7 @@ export class LowStrikeEngine {
 
   // --- Bomb Logic ---
   _isInSiteA(x, z) {
-    return x >= SITE_A.minX && x <= SITE_A.maxX && z >= SITE_A.minZ && z <= SITE_A.maxZ;
+    return [SITE_A, SITE_B].some(s => x >= s.minX && x <= s.maxX && z >= s.minZ && z <= s.maxZ);
   }
 
   _dropBomb(x, z) {

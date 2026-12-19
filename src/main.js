@@ -33,6 +33,22 @@ function savePrefs(p) {
 }
 
 const prefs = loadPrefs();
+prefs.rankedMode ||= 'competitive';
+prefs.rankedMap ||= 'dust';
+const RATING_KEY = 'lowstrike_ranked_mmr';
+let rating = Number(localStorage.getItem(RATING_KEY)) || 100;
+const rankedMaps = { competitive: [['dust','De Dust · A + B'],['mirage','De Mirage · A + B']], duo: [['dust-mini','De Dust Mini · B + мид'],['mirage-mini','De Mirage Mini · B + мид']], duel: [['duel-yard','Арена · двор'],['duel-hangar','Арена · ангар']] };
+function rankTitle(mmr) {
+  if (mmr >= 2000) return 'ЛЕГЕНДА'; if (mmr >= 1900) return 'ЭЛИТА'; if (mmr >= 1800) return 'МАСТЕР';
+  if (mmr >= 1700) return 'ЧЕМПИОН'; if (mmr >= 1600) return 'РЕЙНДЖЕР'; if (mmr >= 1500) return 'ФЕНИКС';
+  if (mmr >= 1000) return `ГОЛД ${Math.min(4,Math.floor((mmr-1000)/100)+1)}`;
+  if (mmr >= 500) return `СИЛЬВЕР ${Math.min(4,Math.floor((mmr-500)/100)+1)}`;
+  return `БРОНЗА ${Math.max(1,Math.min(4,Math.floor((mmr-100)/100)+1))}`;
+}
+function updateRank() { document.getElementById('rank-name').textContent=rankTitle(rating); document.getElementById('rank-mmr').textContent=rating; }
+function updateMapOptions() { const sel=document.getElementById('rank-map'); sel.innerHTML=rankedMaps[prefs.rankedMode].map(([v,t])=>`<option value="${v}">${t}</option>`).join(''); sel.value=prefs.rankedMap; if(sel.selectedIndex<0) sel.selectedIndex=0; prefs.rankedMap=sel.value; savePrefs(prefs); }
+updateMapOptions(); updateRank();
+document.querySelectorAll('.rank-mode').forEach(btn=>btn.classList.toggle('active',btn.dataset.mode===prefs.rankedMode));
 
 // DOM references
 const canvas = document.getElementById('game-canvas');
@@ -120,6 +136,8 @@ const engine = new LowStrikeEngine(canvas, {
     hideModal('modal-buy');
   },
   onMatchEnd: (res) => {
+    rating = Math.max(100, rating + (res.won ? (prefs.rankedMode === 'duel' ? 12 : prefs.rankedMode === 'duo' ? 18 : 25) : (prefs.rankedMode === 'duel' ? 10 : prefs.rankedMode === 'duo' ? 15 : 20)) * (res.won ? 1 : -1));
+    localStorage.setItem(RATING_KEY, String(rating)); updateRank();
     const elRes = document.getElementById('end-result');
     elRes.textContent = res.won ? 'ПОБЕДА!' : 'ПОРАЖЕНИЕ';
     elRes.classList.toggle('defeat', !res.won);
@@ -157,8 +175,9 @@ const engine = new LowStrikeEngine(canvas, {
     document.getElementById('timer-val').textContent = formatTime(s.timer);
 
     // Alive pips
-    renderPips('pips-ct', s.aliveCt, 4, 'ct');
-    renderPips('pips-t', s.aliveT, 4, 't');
+    const squadSize = prefs.rankedMode === 'duel' ? 1 : prefs.rankedMode === 'duo' ? 2 : 5;
+    renderPips('pips-ct', s.aliveCt, squadSize, 'ct');
+    renderPips('pips-t', s.aliveT, squadSize, 't');
 
     // Bomb contextual buttons
     if (s.canPlant) {
@@ -295,6 +314,11 @@ document.querySelectorAll('.team-btn').forEach((btn) => {
   });
 });
 
+document.querySelectorAll('.rank-mode').forEach((btn) => btn.addEventListener('click', () => {
+  prefs.rankedMode=btn.dataset.mode; document.querySelectorAll('.rank-mode').forEach(x=>x.classList.toggle('active',x===btn)); updateMapOptions(); savePrefs(prefs);
+}));
+document.getElementById('rank-map').addEventListener('change',e=>{prefs.rankedMap=e.target.value;savePrefs(prefs)});
+
 document.querySelectorAll('.diff-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
     if (btn.dataset.ai === 'ally') prefs.allyDiff = btn.dataset.diff;
@@ -310,7 +334,7 @@ document.getElementById('btn-play').addEventListener('click', () => {
   mainMenu.classList.add('hidden');
   hud.classList.remove('hidden');
   touch.reset();
-  engine.startMatch(prefs.team, prefs.enemyDiff, prefs.allyDiff);
+  engine.startMatch(prefs.team, prefs.enemyDiff, prefs.allyDiff, prefs.rankedMode, prefs.rankedMap);
 });
 
 // Weapon slot buttons
@@ -451,7 +475,7 @@ document.getElementById('btn-resume').addEventListener('click', () => {
 document.getElementById('btn-restart').addEventListener('click', () => {
   hideModal('modal-pause');
   touch.reset();
-  engine.startMatch(prefs.team, prefs.enemyDiff, prefs.allyDiff);
+  engine.startMatch(prefs.team, prefs.enemyDiff, prefs.allyDiff, prefs.rankedMode, prefs.rankedMap);
 });
 document.getElementById('btn-menu').addEventListener('click', () => {
   hideModal('modal-pause');
@@ -467,7 +491,7 @@ document.getElementById('btn-menu').addEventListener('click', () => {
 document.getElementById('btn-play-again').addEventListener('click', () => {
   hideModal('modal-match-end');
   touch.reset();
-  engine.startMatch(prefs.team, prefs.enemyDiff, prefs.allyDiff);
+  engine.startMatch(prefs.team, prefs.enemyDiff, prefs.allyDiff, prefs.rankedMode, prefs.rankedMap);
 });
 document.getElementById('btn-end-menu').addEventListener('click', () => {
   hideModal('modal-match-end');

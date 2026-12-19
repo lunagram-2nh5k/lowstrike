@@ -169,7 +169,7 @@ export function createSiteADecalTexture() {
   return tex;
 }
 
-export function createBombZoneTexture() {
+export function createBombZoneTexture(label = 'A') {
   const [c, ctx] = makeCanvas(256, 256);
   ctx.clearRect(0, 0, 256, 256);
 
@@ -186,7 +186,7 @@ export function createBombZoneTexture() {
   ctx.font = '900 120px Arial Black, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('A', 128, 132);
+  ctx.fillText(label, 128, 132);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;

@@ -7,7 +7,7 @@ export const GAME_CONFIG = {
   plantTime: 3.0,
   defuseTime: 4.0,
   defuseKitTime: 2.3,
-  teamSize: 4,          // 4v4 for crisp tactical pace & smooth mobile FPS
+  teamSize: 5,          // Competitive default; ranked modes override to 2 or 1
   startCash: 2800,
   maxCash: 12000,
   killReward: 400,

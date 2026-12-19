@@ -1,4 +1,4 @@
-import { MAP_BOUNDS, MAP_BOXES, SITE_A } from './mapData.js';
+import { MAP_BOUNDS, MAP_BOXES, SITE_A, SITE_B } from './mapData.js';
 
 export class Minimap {
   constructor(canvas) {
@@ -45,6 +45,8 @@ export class Minimap {
     ctx.fillRect(ax1, az1, ax2 - ax1, az2 - az1);
     ctx.strokeStyle = 'rgba(255, 110, 64, 0.8)';
     ctx.strokeRect(ax1, az1, ax2 - ax1, az2 - az1);
+    const [bx1,bz1]=this._worldToMap(SITE_B.minX,SITE_B.minZ),[bx2,bz2]=this._worldToMap(SITE_B.maxX,SITE_B.maxZ);
+    ctx.fillStyle='rgba(255,170,50,.18)';ctx.fillRect(bx1,bz1,bx2-bx1,bz2-bz1);ctx.strokeStyle='rgba(255,190,80,.8)';ctx.strokeRect(bx1,bz1,bx2-bx1,bz2-bz1);
 
     // Map walls & crates
     for (const box of MAP_BOXES) {
@@ -62,6 +64,7 @@ export class Minimap {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('A', acx, acz);
+    const [bcx,bcz]=this._worldToMap(SITE_B.center.x,SITE_B.center.z);ctx.fillStyle='#ffbd58';ctx.fillText('B',bcx,bcz);
 
     // Dropped / Planted Bomb icon
     if (state.bombPos && (state.bombState === 'dropped' || state.bombState === 'planted')) {

@@ -23,18 +23,27 @@ export const SITE_A = {
   ]
 };
 
+// B bombsite is placed in the west courtyard on Dust and reused by the
+// ranked map variants. The same data drives planting, bot decisions and radar.
+export const SITE_B = {
+  center: new THREE.Vector3(-18, 0, -11), minX: -23, maxX: -13, minZ: -16, maxZ: -7,
+  plantSpots: [new THREE.Vector3(-18,0,-11),new THREE.Vector3(-20,0,-13),new THREE.Vector3(-16,0,-9)]
+};
+
 export const SPAWNS = {
   t: [
     { x: -3.2, z: 22.0, yaw: Math.PI },
     { x: -0.8, z: 22.4, yaw: Math.PI },
     { x: 1.6, z: 22.4, yaw: Math.PI },
-    { x: 4.0, z: 22.0, yaw: Math.PI }
+    { x: 4.0, z: 22.0, yaw: Math.PI },
+    { x: -5.6, z: 22.0, yaw: Math.PI }
   ],
   ct: [
     { x: -3.4, z: -22.0, yaw: 0 },
     { x: -1.0, z: -22.4, yaw: 0 },
     { x: 1.4, z: -22.4, yaw: 0 },
-    { x: 3.8, z: -22.0, yaw: 0 }
+    { x: 3.8, z: -22.0, yaw: 0 },
+    { x: 6.2, z: -22.0, yaw: 0 }
   ]
 };
 
@@ -111,6 +120,10 @@ const SKYLINE_BUILDINGS = [
 
 // Named zones for HUD callout
 export function getZoneName(x, z) {
+  if (x >= SITE_B.minX && x <= SITE_B.maxX && z >= SITE_B.minZ && z <= SITE_B.maxZ) return 'ТОЧКА B';
+  if (ACTIVE_MAP.endsWith('mini') && Math.abs(x) < 3 && Math.abs(z) < 3) return 'MID';
+  if (ACTIVE_MAP.startsWith('duel')) return 'АРЕНА';
+  if (x >= SITE_A.minX && x <= SITE_A.maxX && z >= SITE_A.minZ && z <= SITE_A.maxZ) return 'ТОЧКА A';
   if (z >= 18) return 'БАЗА T';
   if (z <= -17.5) return 'БАЗА CT';
   if (x >= -1.5 && x <= 10.5 && z >= -15 && z <= -5) return 'ТОЧКА A';
@@ -149,6 +162,27 @@ export const WAYPOINTS = [
 ];
 
 export const WAYPOINT_MAP = Object.fromEntries(WAYPOINTS.map((w) => [w.id, w]));
+
+const BASE_BOXES = MAP_BOXES.map(b=>({...b}));
+const BASE_WPS = WAYPOINTS.map(w=>({...w,links:[...w.links]}));
+const BASE_SPAWNS = Object.fromEntries(Object.entries(SPAWNS).map(([t,a])=>[t,a.map(s=>({...s}))]));
+const BASE_SITES = [SITE_A,SITE_B].map(s=>({center:s.center.clone(),minX:s.minX,maxX:s.maxX,minZ:s.minZ,maxZ:s.maxZ,plantSpots:s.plantSpots.map(p=>p.clone())}));
+export let ACTIVE_MAP = 'dust';
+const MAP_SHAPES = {
+  dust:{scale:1,turn:0,b:true}, mirage:{scale:.86,turn:1,b:true}, 'dust-mini':{scale:.48,turn:0,b:false},
+  'mirage-mini':{scale:.48,turn:1,b:false}, 'duel-yard':{scale:.32,turn:0,b:false}, 'duel-hangar':{scale:.32,turn:1,b:false}
+};
+function xy(x,z,k,turn){let a=x*k,b=z*k;for(let i=0;i<turn;i++)[a,b]=[b,-a];return[a,b]}
+export function setActiveMap(id='dust') {
+  const shape=MAP_SHAPES[id]||MAP_SHAPES.dust; ACTIVE_MAP=MAP_SHAPES[id]?id:'dust';
+  MAP_BOXES.splice(0,MAP_BOXES.length,...BASE_BOXES.map(o=>{const [x,z]=xy(o.x,o.z,shape.scale,shape.turn);return{...o,x,z,w:Math.max(o.kind==='wall'?1.2:.7,o.w*shape.scale),d:Math.max(o.kind==='wall'?1.2:.7,o.d*shape.scale),h:Math.max(.8,o.h*shape.scale),y:Math.max(.5,o.y*shape.scale)}}));
+  WAYPOINTS.splice(0,WAYPOINTS.length,...BASE_WPS.map(w=>{const[x,z]=xy(w.x,w.z,shape.scale,shape.turn);return{...w,x,z}}));
+  for(const k of Object.keys(WAYPOINT_MAP))delete WAYPOINT_MAP[k];Object.assign(WAYPOINT_MAP,Object.fromEntries(WAYPOINTS.map(w=>[w.id,w])));
+  for(const t of ['ct','t']) SPAWNS[t].splice(0,SPAWNS[t].length,...BASE_SPAWNS[t].map(s=>{const[x,z]=xy(s.x,s.z,shape.scale,shape.turn);return{x,z,yaw:s.yaw+shape.turn*Math.PI/2}}));
+  for(const [dst,src] of [[SITE_A,BASE_SITES[0]],[SITE_B,BASE_SITES[1]]]){const[cx,cz]=xy(src.center.x,src.center.z,shape.scale,shape.turn);dst.center.set(cx,0,cz);const corners=[[src.minX,src.minZ],[src.maxX,src.maxZ]].map(([x,z])=>xy(x,z,shape.scale,shape.turn));dst.minX=Math.min(...corners.map(p=>p[0]));dst.maxX=Math.max(...corners.map(p=>p[0]));dst.minZ=Math.min(...corners.map(p=>p[1]));dst.maxZ=Math.max(...corners.map(p=>p[1]));dst.plantSpots.splice(0,dst.plantSpots.length,...src.plantSpots.map(p=>{const[x,z]=xy(p.x,p.z,shape.scale,shape.turn);return new THREE.Vector3(x,0,z)}));}
+  const r=26*shape.scale;Object.assign(MAP_BOUNDS,{minX:-r,maxX:r,minZ:-r,maxZ:r});
+  if(!shape.b){SITE_A.minX=1e4;SITE_A.maxX=1e4;SITE_A.minZ=1e4;SITE_A.maxZ=1e4;}
+}
 
 export function findWaypointPath(startId, goalId) {
   if (startId === goalId) return [goalId];
@@ -245,7 +279,7 @@ export function createPalmTree(scale = 1.0) {
   return g;
 }
 
-export function buildMap(scene) {
+export function buildMap(scene, mapId = ACTIVE_MAP) {
   const colliders = [];
   const shootMeshes = [];
   const mapGroup = new THREE.Group();
@@ -396,7 +430,7 @@ export function buildMap(scene) {
   mapGroup.add(decalBack);
 
   // Bombsite A ground marker
-  const zoneTex = createBombZoneTexture();
+  const zoneTex = createBombZoneTexture('A');
   const zoneMat = new THREE.MeshBasicMaterial({
     map: zoneTex,
     transparent: true,
@@ -408,6 +442,23 @@ export function buildMap(scene) {
   zoneMesh.rotation.x = -Math.PI / 2;
   zoneMesh.position.set(SITE_A.center.x, 0.03, SITE_A.center.z);
   mapGroup.add(zoneMesh);
+
+  const bZoneMat = new THREE.MeshBasicMaterial({map:createBombZoneTexture('B'),transparent:true,depthWrite:false});
+  const bZone = new THREE.Mesh(new THREE.PlaneGeometry(SITE_B.maxX-SITE_B.minX, SITE_B.maxZ-SITE_B.minZ), bZoneMat);
+  bZone.rotation.x = -Math.PI / 2;
+  bZone.position.set(SITE_B.center.x, 0.031, SITE_B.center.z);
+  mapGroup.add(bZone);
+  // B courtyard cover with a clear lane from mid.
+  const bw=SITE_B.maxX-SITE_B.minX, bd=SITE_B.maxZ-SITE_B.minZ;
+  for (const b of [{x:SITE_B.center.x-bw*.34,y:.7,z:SITE_B.center.z,w:Math.max(.7,bw*.16),h:1.4,d:Math.max(.7,bd*.22)},{x:SITE_B.center.x+bw*.34,y:.7,z:SITE_B.center.z,w:Math.max(.7,bw*.16),h:1.4,d:Math.max(.7,bd*.22)},{x:SITE_B.center.x,y:.6,z:SITE_B.center.z-bd*.36,w:Math.max(.8,bw*.2),h:1.2,d:Math.max(.7,bd*.17)}]) {
+    const mesh=new THREE.Mesh(new THREE.BoxGeometry(b.w,b.h,b.d),crateMat); mesh.position.set(b.x,b.y,b.z); mesh.castShadow=true; mesh.userData={surface:'wood'}; mapGroup.add(mesh); shootMeshes.push(mesh);
+    colliders.push({minX:b.x-b.w/2,maxX:b.x+b.w/2,minY:0,maxY:b.h,minZ:b.z-b.d/2,maxZ:b.z+b.d/2,kind:'crate'});
+  }
+  const r=(MAP_BOUNDS.maxX-MAP_BOUNDS.minX)/52;
+  const extras=mapId==='mirage' ? [{x:0,z:0,w:7,h:2.8,d:1.2},{x:6,z:1,w:1.3,h:3,d:7},{x:-6,z:1,w:1.3,h:3,d:7}] :
+    mapId.includes('mini') ? [{x:0,z:0,w:6,h:2.1,d:1},{x:3.4,z:2,w:1,h:2.4,d:5},{x:-3.4,z:-2,w:1,h:2.4,d:5}] :
+    mapId.startsWith('duel') ? [{x:0,z:0,w:3.2,h:1.7,d:1.2},{x:0,z:-3.5,w:1,h:2.2,d:3},{x:0,z:3.5,w:1,h:2.2,d:3}] : [];
+  for(const e of extras){const w=e.w*r,d=e.d*r,h=e.h*r,x=e.x*r,z=e.z*r;const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),crateMat);mesh.position.set(x,h/2,z);mesh.castShadow=true;mesh.userData={surface:'wood'};mapGroup.add(mesh);shootMeshes.push(mesh);colliders.push({minX:x-w/2,maxX:x+w/2,minY:0,maxY:h,minZ:z-d/2,maxZ:z+d/2,kind:'crate'});}
 
   // Low-poly desert palm trees matching cover artwork
   const palms = [

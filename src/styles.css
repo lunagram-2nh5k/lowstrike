@@ -595,6 +595,12 @@ body,
 .kf-wpn { color: #cbd5e1; font-size: 9px; }
 .kf-hs { color: #ff453a; font-weight: 900; }
 
+.ranked-panel{border:1px solid #ffffff24;background:#0d1420d9;border-radius:12px;padding:10px;margin:0 0 10px;color:#f2f5fa}
+.ranked-summary{display:flex;justify-content:space-between;align-items:center;font-size:13px;margin-bottom:8px}.ranked-summary b{color:#ffb24b}.ranked-summary span{color:#bdc8d9}
+.ranked-modes{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}.rank-mode{border:1px solid #ffffff24;border-radius:7px;background:#1b2432;color:#cbd5e1;padding:8px 3px;font-size:9px;font-weight:800}
+.rank-mode.active{border-color:#ff9e2a;color:#ffb24b;background:#302416}.rank-map-label{display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-size:10px;color:#aeb8c8}
+.rank-map-label select{background:#182231;color:#fff;border:1px solid #ffffff30;border-radius:6px;padding:6px;font-size:11px}
+
 /* Crosshair & Hitmarker */
 .crosshair {
   position: fixed;
