@@ -1,5 +1,6 @@
 import './styles.css';
 import { WEAPONS, GAME_MODES } from './game/constants.js';
+import { getSkinsForWeapon, getEquippedSkin, setEquippedSkin, getSkinDef } from './game/skins.js';
 import { MAPS } from './game/mapData.js';
 import { RANK_TIERS, getRankFromElo } from './game/ranks.js';
 import { CrosshairManager, CROSSHAIR_COLORS } from './game/crosshair.js';
@@ -606,26 +607,46 @@ document.getElementById('btn-buy-hud').addEventListener('click', () => {
   showModal('modal-buy');
 });
 
-// Armory preview
+// Armory preview + weapon/knife skin selector
 function renderArmory() {
   const grid = document.getElementById('armory-grid');
   grid.innerHTML = '';
-  ['ak47', 'm4a1', 'mp5', 'awp', 'deagle', 'usp', 'glock'].forEach((id) => {
+  ['knife', 'ak47', 'm4a1', 'mp5', 'awp', 'deagle', 'usp', 'glock'].forEach((id) => {
     const w = WEAPONS[id];
+    const skins = getSkinsForWeapon(id);
+    const activeSkinId = getEquippedSkin(id);
+    const activeSkin = getSkinDef(id, activeSkinId);
     const dmgPct = Math.min(100, Math.round((w.damage / 112) * 100));
     const rpmPct = Math.min(100, Math.round((0.075 / w.fireRate) * 100));
     const card = document.createElement('div');
-    card.className = 'buy-card';
+    card.className = 'buy-card armory-card';
     card.innerHTML = `
       <span class="bc-cat">${w.category}</span>
       <span class="bc-name">${w.name}</span>
-      <span class="bc-desc">${w.desc}</span>
+      <span class="skin-active-name rarity-${activeSkin.rarity || 'base'}">Скин: ${activeSkin.name}</span>
+      <div class="skin-row" role="group" aria-label="Скины ${w.name}"></div>
       <small style="font-size:9px;color:#b6c0cf;margin-top:4px">Урон</small>
       <div class="armory-stat"><i style="width:${dmgPct}%"></i></div>
       <small style="font-size:9px;color:#b6c0cf">Скорострельность</small>
       <div class="armory-stat"><i style="width:${rpmPct}%"></i></div>
       <span class="bc-price">${w.price ? `$${w.price}` : 'БАЗОВЫЕ'}</span>
     `;
+    const row = card.querySelector('.skin-row');
+    skins.forEach((s) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `skin-swatch rarity-${s.rarity || 'base'}${s.id === activeSkinId ? ' active' : ''}`;
+      btn.style.background = s.swatch;
+      btn.title = s.name;
+      btn.setAttribute('aria-label', s.name);
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setEquippedSkin(id, s.id);
+        engine?.refreshViewModelSkin?.();
+        renderArmory();
+      });
+      row.appendChild(btn);
+    });
     grid.appendChild(card);
   });
 }

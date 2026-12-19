@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { TEAMS } from './constants.js';
+import { getSkinDef } from './skins.js';
 
 // Shared low-poly faceted material helper
 function flatMat(color, roughness = 0.82, metalness = 0.08) {
@@ -184,20 +185,23 @@ export function createOperatorMesh(teamId = 'ct', includeHitboxTags = true) {
   };
 }
 
-export function createWeaponModel(weaponId) {
+export function createWeaponModel(weaponId, skinId = 'default') {
   const g = new THREE.Group();
-  const metalDark = flatMat(0x23262d, 0.45, 0.65);
-  const metalMid = flatMat(0x3a404c, 0.4, 0.55);
-  const wood = flatMat(0x7c4924, 0.85, 0.05);
-  const olive = flatMat(0x4c5d3a, 0.75, 0.2);
-  const blade = flatMat(0xcfd6e2, 0.25, 0.88);
+  const sc = getSkinDef(weaponId, skinId).colors || {};
+  const metalDark = flatMat(sc.metalDark ?? 0x23262d, 0.45, 0.65);
+  const metalMid = flatMat(sc.metalMid ?? 0x3a404c, 0.4, 0.55);
+  const wood = flatMat(sc.wood ?? 0x7c4924, 0.85, 0.05);
+  const olive = flatMat(sc.olive ?? 0x4c5d3a, 0.75, 0.2);
   const bombRed = new THREE.MeshBasicMaterial({ color: 0xff2b2b });
 
-  const bladeSteel = flatMat(0xbcc4cf, 0.24, 0.88);
-  const bladeEdge = flatMat(0xe2e8f0, 0.16, 0.94);
-  const bladeSpine = flatMat(0x525b68, 0.42, 0.72);
-  const polymer = flatMat(0x1f2329, 0.82, 0.12);
-  const brass = flatMat(0x9a8862, 0.48, 0.65);
+  const bRough = sc.bladeRough ?? 0.24;
+  const bMetal = sc.bladeMetal ?? 0.88;
+  const bladeSteel = flatMat(sc.bladeSteel ?? 0xbcc4cf, bRough, bMetal);
+  const bladeEdge = flatMat(sc.bladeEdge ?? 0xe2e8f0, Math.max(0.12, bRough - 0.06), Math.min(0.98, bMetal + 0.05));
+  const bladeTip = sc.tipColor ? flatMat(sc.tipColor, Math.max(0.12, bRough - 0.04), Math.min(0.98, bMetal + 0.04)) : bladeEdge;
+  const bladeSpine = flatMat(sc.bladeSpine ?? 0x525b68, sc.bladeSpine ? 0.34 : 0.42, 0.76);
+  const polymer = flatMat(sc.polymer ?? 0x1f2329, 0.82, 0.12);
+  const brass = flatMat(sc.collar ?? 0x9a8862, 0.48, 0.65);
 
   if (weaponId === 'ak47') {
     const body = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.115, 0.44), metalDark);
@@ -307,7 +311,10 @@ export function createWeaponModel(weaponId) {
     lens.position.set(0, 0.095, 0.228);
     g.add(body, stock, cheek, barrel, brake, boltHandle, scope, scopeFront, ringF, ringB, lens);
   } else if (weaponId === 'deagle') {
-    const slide = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.072, 0.29), flatMat(0x9aa3b0, 0.30, 0.78));
+    const slide = new THREE.Mesh(
+      new THREE.BoxGeometry(0.056, 0.072, 0.29),
+      flatMat(sc.deagleSlide ?? 0x9aa3b0, sc.deagleRough ?? 0.30, sc.deagleMetal ?? 0.78)
+    );
     slide.position.set(0, 0.032, 0.08);
     const frame = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.032, 0.22), metalDark);
     frame.position.set(0, -0.014, 0.05);
@@ -320,7 +327,7 @@ export function createWeaponModel(weaponId) {
   } else if (weaponId === 'usp' || weaponId === 'glock') {
     const slide = new THREE.Mesh(
       new THREE.BoxGeometry(0.046, 0.056, 0.22),
-      weaponId === 'usp' ? flatMat(0x4b5361, 0.38, 0.6) : metalDark
+      weaponId === 'usp' ? flatMat(sc.uspSlide ?? 0x4b5361, 0.38, 0.6) : metalDark
     );
     slide.position.set(0, 0.026, 0.06);
     const frame = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.026, 0.19), polymer);
@@ -388,7 +395,7 @@ export function createWeaponModel(weaponId) {
     tipShape.closePath();
     const tipGeo = new THREE.ExtrudeGeometry(tipShape, { depth: 0.010, bevelEnabled: false });
     tipGeo.center();
-    const tip = new THREE.Mesh(tipGeo, bladeEdge);
+    const tip = new THREE.Mesh(tipGeo, bladeTip);
     tip.rotation.y = -Math.PI / 2;
     tip.position.set(0, 0.012, 0.328);
 
@@ -454,6 +461,7 @@ export function createViewModel(teamId = 'ct') {
   muzzle.visible = false;
 
   const modelWrap = new THREE.Group();
+  modelWrap.rotation.order = 'YXZ';
   // Rotate model so +Z barrel faces AWAY from camera (-Z in Three.js)
   modelWrap.rotation.y = Math.PI;
   gunHolder.add(rArm, rHand, lArm, lHand, modelWrap, muzzle);
@@ -465,13 +473,15 @@ export function createViewModel(teamId = 'ct') {
     gunHolder,
     modelWrap,
     muzzle,
+    rArm,
+    rHand,
     lArm,
     lHand,
-    setWeapon(weaponId) {
+    setWeapon(weaponId, skinId = 'default') {
       while (modelWrap.children.length > 0) {
         modelWrap.remove(modelWrap.children[0]);
       }
-      const m = createWeaponModel(weaponId);
+      const m = createWeaponModel(weaponId, skinId);
       modelWrap.add(m);
 
       // Position muzzle tip per weapon
@@ -493,13 +503,26 @@ export function createViewModel(teamId = 'ct') {
       lArm.visible = !hideLeft;
       lHand.visible = !hideLeft;
       if (weaponId === 'bomb') {
+        rArm.position.set(0.10, -0.14, 0.24);
+        rArm.rotation.set(0, 0.18, 0);
+        rHand.position.set(0.03, -0.09, 0.02);
+        rHand.rotation.set(0, 0, 0);
         modelWrap.position.set(-0.08, -0.02, -0.05);
         modelWrap.rotation.set(0.25, Math.PI, 0);
       } else if (weaponId === 'knife') {
-        // Angled CS2-style ready stance for the bayonet
-        modelWrap.position.set(0.02, -0.01, -0.04);
-        modelWrap.rotation.set(0.14, Math.PI - 0.16, 0.18);
+        // Firm CS2-style grip: handle center sits dead-center INSIDE the gloved fist
+        rHand.position.set(-0.01, -0.05, -0.02);
+        rHand.rotation.set(0.32, -0.22, 0.18);
+        rArm.position.set(0.068, -0.142, 0.19);
+        rArm.rotation.set(-0.36, 0.28, 0.06);
+        m.position.set(0, 0, 0.01);
+        modelWrap.position.set(-0.01, -0.05, -0.02);
+        modelWrap.rotation.set(-0.56, Math.PI + 0.36, 0.24);
       } else {
+        rArm.position.set(0.10, -0.14, 0.24);
+        rArm.rotation.set(0, 0.18, 0);
+        rHand.position.set(0.03, -0.09, 0.02);
+        rHand.rotation.set(0, 0, 0);
         modelWrap.position.set(0, 0, 0);
         modelWrap.rotation.set(0, Math.PI, 0);
       }

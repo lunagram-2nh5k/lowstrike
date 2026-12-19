@@ -1252,6 +1252,44 @@ body,
   height: 100%;
   background: var(--orange-bright);
 }
+.armory-card {
+  cursor: default;
+}
+.skin-active-name {
+  font-size: 10px;
+  font-weight: 700;
+  color: #cbd5e1;
+  margin-top: 1px;
+}
+.skin-active-name.rarity-mil { color: #93b4f5; }
+.skin-active-name.rarity-rare { color: #e2b873; }
+.skin-active-name.rarity-covert { color: #e0828d; }
+.skin-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 2px;
+}
+.skin-swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+}
+.skin-swatch:active {
+  transform: scale(0.92);
+}
+.skin-swatch.active {
+  border-color: #ffffff;
+  box-shadow: 0 0 0 2px rgba(245, 145, 27, 0.85);
+  transform: scale(1.06);
+}
+.skin-swatch.rarity-covert.active {
+  box-shadow: 0 0 0 2px rgba(224, 130, 141, 0.9);
+}
 
 .settings-list {
   display: flex;

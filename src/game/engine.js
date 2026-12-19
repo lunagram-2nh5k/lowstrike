@@ -9,6 +9,7 @@ import {
   BUY_CATALOG
 } from './constants.js';
 import { SoundEngine } from './audio.js';
+import { getEquippedSkin } from './skins.js';
 import {
   MAPS,
   buildMap,
@@ -1153,8 +1154,15 @@ export class LowStrikeEngine {
     this.ui.onScope?.(false);
     this.camera.fov = this.baseFov;
     this.camera.updateProjectionMatrix();
-    this.viewModel.setWeapon(wId);
+    this.viewModel.setWeapon(wId, getEquippedSkin(wId));
     this.ui.onWeaponChange?.(slot, wId, this.player.slots);
+  }
+
+  refreshViewModelSkin() {
+    const wId = this.player.slots[this.player.activeSlot];
+    if (wId && this.viewModel) {
+      this.viewModel.setWeapon(wId, getEquippedSkin(wId));
+    }
   }
 
   triggerInspect() {
@@ -2655,13 +2663,20 @@ export class LowStrikeEngine {
       const t = 1 - p.inspectTimer / p.inspectDuration; // 0 -> 1
       const env = Math.sin(Math.min(1, t * 4.5) * Math.PI * 0.5) * Math.sin(Math.min(1, (1 - t) * 4.5) * Math.PI * 0.5);
       if (isKnife) {
-        const flip = Math.sin(t * Math.PI * 2);
-        animX += -0.10 * env;
-        animY += 0.055 * env;
-        animZ += -0.04 * env;
-        rotY += (1.12 + flip * 0.55) * env;
-        rotZ += (0.48 * flip - 0.18) * env;
-        rotX += 0.16 * env;
+        // CS2-style bayonet inspect: pull closer, show broadside, smooth flip to reverse side, sheen tilt
+        const turnSide = t < 0.5
+          ? Math.sin(Math.min(1, t / 0.25) * Math.PI * 0.5)
+          : Math.cos(Math.min(1, (t - 0.5) / 0.22) * Math.PI * 0.5);
+        const reverseFlip = t > 0.42 && t < 0.85
+          ? Math.sin(((t - 0.42) / 0.43) * Math.PI)
+          : 0;
+        const sheen = Math.sin(t * Math.PI * 3) * 0.14;
+        animX += -0.14 * env;
+        animY += 0.08 * env;
+        animZ += 0.07 * env;
+        rotY += (0.92 * turnSide - 0.85 * reverseFlip) * env;
+        rotZ += (-0.36 * turnSide + 0.52 * reverseFlip + sheen) * env;
+        rotX += (0.28 + 0.12 * sheen) * env;
       } else {
         const look = Math.sin(t * Math.PI * 2);
         animX += -0.12 * env;
