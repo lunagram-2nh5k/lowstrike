@@ -173,6 +173,32 @@ const MAP_SHAPES = {
   'mirage-mini':{scale:.78,turn:1,b:false}, 'duel-yard':{scale:.72,turn:0,b:false}, 'duel-hangar':{scale:.72,turn:1,b:false}
 };
 function xy(x,z,k,turn){let a=x*k,b=z*k;for(let i=0;i<turn;i++)[a,b]=[b,-a];return[a,b]}
+function rankedLayout(id){
+  const mini=id.includes('mini'), duel=id.startsWith('duel'), mirage=id.includes('mirage'), R=duel?17:mini?20:26, wall=(x,z,w,d,h=5.6)=>({x,y:h/2,z,w,h,d,kind:'wall'}), crate=(x,z,w=2,d=2,h=1.8)=>({x,y:h/2,z,w,h,d,kind:'crate'});
+  const b=[]; b.push(wall(0,-R,2*R,1.5),wall(0,R,2*R,1.5),wall(-R,0,1.5,2*R),wall(R,0,1.5,2*R));
+  if(id==='mirage') b.push(wall(-8,1,2,24),wall(8,-2,2,22),wall(0,-12,18,2),wall(0,13,20,2),wall(-15,-10,10,2),crate(-5,7),crate(3,2),crate(12,-8),crate(-12,14),wall(0,-1,10,1.5,3));
+  else if(id==='dust-mini') b.push(wall(-7,1,1.4,19),wall(7,2,1.4,16),wall(0,-7,13,1.4),crate(-11,5),crate(11,7),crate(-4,12),crate(4,-2));
+  else if(id==='mirage-mini') b.push(wall(-10,0,1.4,16),wall(10,0,1.4,16),wall(0,-7,19,1.4),wall(0,8,12,1.4),crate(-5,2),crate(6,5),crate(0,-1));
+  else if(id==='duel-yard') b.push(wall(-6,0,1.2,19),wall(6,0,1.2,19),wall(0,-9,13,1.2),wall(0,9,13,1.2),crate(-3,-5,2,2),crate(3,5,2,2),crate(0,0,3,2));
+  else if(id==='duel-hangar') b.push(wall(-10,-5,1.3,15),wall(10,5,1.3,15),wall(0,-11,19,1.3),wall(0,11,19,1.3),wall(-4,0,1.2,10,4),wall(4,0,1.2,10,4),crate(0,0,2,3));
+  const nodes=[
+    {id:'t_spawn',x:0,z:mini?16:duel?0:22,links:['mid_s','west_mid','long_mid']},
+    {id:'mid_s',x:0,z:mini?7:duel?0:9,links:['t_spawn','mid_c','west_mid','long_mid']},
+    {id:'mid_c',x:0,z:0,links:['mid_s','site_a_center','west_north','long_exit']},
+    {id:'west_mid',x:-R*.55,z:mini?1:duel?0:7,links:['t_spawn','mid_s','west_north']},
+    {id:'west_north',x:-R*.55,z:-R*.45,links:['west_mid','site_a_west','site_a_center','ct_gate']},
+    {id:'long_mid',x:R*.55,z:mini?2:duel?0:7,links:['t_spawn','mid_s','long_exit']},
+    {id:'long_exit',x:R*.55,z:-R*.45,links:['long_mid','site_a_east','site_a_center','ct_gate']},
+    {id:'site_a_west',x:-5,z:-R*.65,links:['west_north','site_a_center','ct_gate']},
+    {id:'site_a_center',x:0,z:-R*.65,links:['mid_c','west_north','long_exit','site_a_west','site_a_east','ct_gate']},
+    {id:'site_a_east',x:5,z:-R*.65,links:['long_exit','site_a_center','ct_gate']},
+    {id:'ct_gate',x:0,z:-R*.82,links:['site_a_center','site_a_west','site_a_east','ct_spawn']},
+    {id:'ct_spawn',x:0,z:duel?0:-R*.9,links:['ct_gate']}
+  ];
+  if(duel){nodes[0].x=-12;nodes[0].z=0;nodes[0].links=['mid_c'];nodes[11].x=12;nodes[11].z=0;nodes[11].links=['mid_c'];}
+  const spawn=(team)=>Array.from({length:5},(_,i)=>duel?{x:team==='t'?-12:12,z:(i-2)*1.2,yaw:team==='t'?Math.PI/2:-Math.PI/2}: {x:(i-2)*1.5,z:team==='t'?R*.86:-R*.86,yaw:team==='t'?Math.PI:0});
+  return {boxes:b,nodes,spawns:{t:spawn('t'),ct:spawn('ct')},R,mini,duel,mirage};
+}
 export function setActiveMap(id='dust') {
   const shape=MAP_SHAPES[id]||MAP_SHAPES.dust; ACTIVE_MAP=MAP_SHAPES[id]?id:'dust';
   MAP_BOXES.splice(0,MAP_BOXES.length,...BASE_BOXES.map(o=>{const [x,z]=xy(o.x,o.z,shape.scale,shape.turn);return{...o,x,z,w:Math.max(o.kind==='wall'?1.2:.7,o.w*shape.scale),d:Math.max(o.kind==='wall'?1.2:.7,o.d*shape.scale),h:Math.max(.8,o.h*shape.scale),y:Math.max(.5,o.y*shape.scale)}}));
@@ -182,6 +208,15 @@ export function setActiveMap(id='dust') {
   for(const [dst,src] of [[SITE_A,BASE_SITES[0]],[SITE_B,BASE_SITES[1]]]){const[cx,cz]=xy(src.center.x,src.center.z,shape.scale,shape.turn);dst.center.set(cx,0,cz);const corners=[[src.minX,src.minZ],[src.maxX,src.maxZ]].map(([x,z])=>xy(x,z,shape.scale,shape.turn));dst.minX=Math.min(...corners.map(p=>p[0]));dst.maxX=Math.max(...corners.map(p=>p[0]));dst.minZ=Math.min(...corners.map(p=>p[1]));dst.maxZ=Math.max(...corners.map(p=>p[1]));dst.plantSpots.splice(0,dst.plantSpots.length,...src.plantSpots.map(p=>{const[x,z]=xy(p.x,p.z,shape.scale,shape.turn);return new THREE.Vector3(x,0,z)}));}
   const r=26*shape.scale;Object.assign(MAP_BOUNDS,{minX:-r,maxX:r,minZ:-r,maxZ:r});
   if(!shape.b){SITE_A.minX=1e4;SITE_A.maxX=1e4;SITE_A.minZ=1e4;SITE_A.maxZ=1e4;}
+  if(id!=='dust'){
+    const l=rankedLayout(ACTIVE_MAP); MAP_BOXES.splice(0,MAP_BOXES.length,...l.boxes);
+    WAYPOINTS.splice(0,WAYPOINTS.length,...l.nodes); for(const k of Object.keys(WAYPOINT_MAP))delete WAYPOINT_MAP[k];Object.assign(WAYPOINT_MAP,Object.fromEntries(WAYPOINTS.map(w=>[w.id,w])));
+    for(const t of ['ct','t'])SPAWNS[t].splice(0,SPAWNS[t].length,...l.spawns[t]); Object.assign(MAP_BOUNDS,{minX:-l.R,maxX:l.R,minZ:-l.R,maxZ:l.R});
+    const site=(dst,cx,cz,size)=>{dst.center.set(cx,0,cz);dst.minX=cx-size/2;dst.maxX=cx+size/2;dst.minZ=cz-size/2;dst.maxZ=cz+size/2;dst.plantSpots.splice(0,dst.plantSpots.length,new THREE.Vector3(cx,0,cz),new THREE.Vector3(cx-size*.22,0,cz),new THREE.Vector3(cx+size*.22,0,cz));};
+    if(l.duel){site(SITE_A,0,0,0);site(SITE_B,0,0,0);}
+    else if(l.mini){site(SITE_A,0,0,0);site(SITE_B,-l.R*.55,-l.R*.45,7);}
+    else {site(SITE_A,l.mirage?0:-3,-l.R*.62,9);site(SITE_B,l.mirage?14:-18,-l.R*.35,9);}
+  }
 }
 
 export function findWaypointPath(startId, goalId) {
