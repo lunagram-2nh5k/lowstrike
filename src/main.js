@@ -1,6 +1,17 @@
 import './styles.css';
 import { WEAPONS, GAME_MODES } from './game/constants.js';
-import { getSkinsForWeapon, getEquippedSkin, setEquippedSkin, getSkinDef } from './game/skins.js';
+import { getSkinsForWeapon, getEquippedSkin, setEquippedSkin, getSkinDef, getRarityDef } from './game/skins.js';
+import {
+  getCoins,
+  addCoins,
+  ownsSkin,
+  getSkinPrice,
+  getSellPrice,
+  buySkin,
+  sellSkin,
+  listOwnedNonDefault,
+  computeMatchCoinReward
+} from './game/market.js';
 import { MAPS } from './game/mapData.js';
 import { RANK_TIERS, getRankFromElo } from './game/ranks.js';
 import { CrosshairManager, CROSSHAIR_COLORS } from './game/crosshair.js';
@@ -136,7 +147,13 @@ const engine = new LowStrikeEngine(canvas, {
     const elRes = document.getElementById('end-result');
     elRes.textContent = res.won ? 'ПОБЕДА!' : 'ПОРАЖЕНИЕ';
     elRes.classList.toggle('defeat', !res.won);
-    document.getElementById('end-score').textContent = `${res.modeLabel || ''} · ${res.mapName || ''} · CT ${res.scoreCt} : ${res.scoreT} T`;
+    const coinsEarned = computeMatchCoinReward({
+      won: !!res.won,
+      isRanked: !!res.isRanked,
+      kills: res.stats?.kills || 0
+    });
+    addCoins(coinsEarned);
+    document.getElementById('end-score').textContent = `${res.modeLabel || ''} · ${res.mapName || ''} · CT ${res.scoreCt} : ${res.scoreT} T · +${coinsEarned} 🪙`;
     document.getElementById('end-kills').textContent = res.stats.kills;
     document.getElementById('end-deaths').textContent = res.stats.deaths;
     document.getElementById('end-hs').textContent = res.stats.headshots;
@@ -607,15 +624,33 @@ document.getElementById('btn-buy-hud').addEventListener('click', () => {
   showModal('modal-buy');
 });
 
-// Armory preview + weapon/knife skin selector
+function syncCoinCounters() {
+  const c = getCoins();
+  const elTop = document.getElementById('stat-coins');
+  const elArm = document.getElementById('armory-coins');
+  const elMkt = document.getElementById('market-coins');
+  if (elTop) elTop.textContent = c;
+  if (elArm) elArm.textContent = c;
+  if (elMkt) elMkt.textContent = c;
+}
+
+// Armory preview + weapon/knife skin selector (respects Market ownership)
+const ARMORY_WEAPONS = ['knife', 'ak47', 'm4a1', 'mp5', 'awp', 'deagle', 'usp', 'glock'];
+
 function renderArmory() {
+  syncCoinCounters();
   const grid = document.getElementById('armory-grid');
   grid.innerHTML = '';
-  ['knife', 'ak47', 'm4a1', 'mp5', 'awp', 'deagle', 'usp', 'glock'].forEach((id) => {
+  ARMORY_WEAPONS.forEach((id) => {
     const w = WEAPONS[id];
     const skins = getSkinsForWeapon(id);
-    const activeSkinId = getEquippedSkin(id);
+    let activeSkinId = getEquippedSkin(id);
+    if (!ownsSkin(id, activeSkinId)) {
+      activeSkinId = 'default';
+      setEquippedSkin(id, 'default');
+    }
     const activeSkin = getSkinDef(id, activeSkinId);
+    const activeRarity = getRarityDef(activeSkin.rarity);
     const dmgPct = Math.min(100, Math.round((w.damage / 112) * 100));
     const rpmPct = Math.min(100, Math.round((0.075 / w.fireRate) * 100));
     const card = document.createElement('div');
@@ -623,7 +658,7 @@ function renderArmory() {
     card.innerHTML = `
       <span class="bc-cat">${w.category}</span>
       <span class="bc-name">${w.name}</span>
-      <span class="skin-active-name rarity-${activeSkin.rarity || 'base'}">Скин: ${activeSkin.name}</span>
+      <span class="skin-active-name rarity-${activeRarity.id}">${activeSkin.name} · ${activeRarity.label}${activeRarity.id === 'legendary' ? ' ✨' : ''}</span>
       <div class="skin-row" role="group" aria-label="Скины ${w.name}"></div>
       <small style="font-size:9px;color:#b6c0cf;margin-top:4px">Урон</small>
       <div class="armory-stat"><i style="width:${dmgPct}%"></i></div>
@@ -633,14 +668,24 @@ function renderArmory() {
     `;
     const row = card.querySelector('.skin-row');
     skins.forEach((s) => {
+      const rar = getRarityDef(s.rarity);
+      const owned = ownsSkin(id, s.id);
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `skin-swatch rarity-${s.rarity || 'base'}${s.id === activeSkinId ? ' active' : ''}`;
+      btn.className = `skin-swatch rarity-${rar.id}${s.id === activeSkinId ? ' active' : ''}${owned ? '' : ' locked'}`;
       btn.style.background = s.swatch;
-      btn.title = s.name;
-      btn.setAttribute('aria-label', s.name);
+      btn.title = owned ? `${s.name} (${rar.label})` : `${s.name} (${rar.label}) · ${getSkinPrice(id, s.id)} 🪙 — купить на рынке`;
+      btn.setAttribute('aria-label', btn.title);
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
+        if (!owned) {
+          hideModal('modal-armory');
+          marketTab = 'buy';
+          marketFilter = id === 'knife' ? 'knife' : rar.id;
+          showMarketNotice(`${w.name} · ${s.name} — можно купить на рынке за ${getSkinPrice(id, s.id)} 🪙`);
+          openMarket();
+          return;
+        }
         setEquippedSkin(id, s.id);
         engine?.refreshViewModelSkin?.();
         renderArmory();
@@ -650,6 +695,152 @@ function renderArmory() {
     grid.appendChild(card);
   });
 }
+
+// Market (Coins & Skins Shop)
+let marketTab = 'buy';
+let marketFilter = 'all';
+let marketNoticeTimer = null;
+
+function showMarketNotice(msg, isError = false) {
+  const el = document.getElementById('market-notice');
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.remove('hidden', 'err');
+  if (isError) el.classList.add('err');
+  clearTimeout(marketNoticeTimer);
+  marketNoticeTimer = setTimeout(() => el.classList.add('hidden'), 2600);
+}
+
+function renderMarket() {
+  syncCoinCounters();
+  const grid = document.getElementById('market-grid');
+  const filters = document.getElementById('market-filters');
+  if (!grid) return;
+
+  document.querySelectorAll('.market-tab').forEach((t) => {
+    t.classList.toggle('active', t.dataset.mtab === marketTab);
+  });
+  document.querySelectorAll('.mf-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.mfilter === marketFilter);
+  });
+  filters?.classList.toggle('hidden', marketTab !== 'buy');
+
+  grid.innerHTML = '';
+  const coins = getCoins();
+
+  if (marketTab === 'buy') {
+    const items = [];
+    ARMORY_WEAPONS.forEach((wId) => {
+      const skins = getSkinsForWeapon(wId);
+      skins.forEach((s) => {
+        if (s.id === 'default' || s.rarity === 'common') return;
+        if (marketFilter === 'knife' && wId !== 'knife') return;
+        if (marketFilter !== 'all' && marketFilter !== 'knife' && s.rarity !== marketFilter) return;
+        items.push({ weaponId: wId, skin: s });
+      });
+    });
+
+    items.forEach(({ weaponId, skin }) => {
+      const w = WEAPONS[weaponId];
+      const rar = getRarityDef(skin.rarity);
+      const owned = ownsSkin(weaponId, skin.id);
+      const equipped = getEquippedSkin(weaponId) === skin.id;
+      const price = getSkinPrice(weaponId, skin.id);
+      const card = document.createElement('div');
+      card.className = `market-card rarity-${rar.id}`;
+      card.innerHTML = `
+        <div class="mc-swatch rarity-${rar.id}" style="background:${skin.swatch}"></div>
+        <div class="mc-meta">
+          <span class="mc-weapon">${w.name}</span>
+          <b class="mc-name">${skin.name}</b>
+          <span class="mc-rar rarity-${rar.id}">${rar.label}${rar.id === 'legendary' ? ' ✨' : ''}</span>
+        </div>
+        <button type="button" class="mc-btn${owned ? (equipped ? ' is-equipped' : ' is-owned') : (coins < price ? ' is-poor' : '')}">
+          ${owned ? (equipped ? 'Надет' : 'Надеть') : `Купить · ${price} 🪙`}
+        </button>
+      `;
+      const btn = card.querySelector('.mc-btn');
+      btn.addEventListener('click', () => {
+        if (owned) {
+          setEquippedSkin(weaponId, skin.id);
+          engine?.refreshViewModelSkin?.();
+          showMarketNotice(`Надет: ${w.name} · ${skin.name}`);
+          renderMarket();
+          return;
+        }
+        const res = buySkin(weaponId, skin.id);
+        if (!res.ok) {
+          showMarketNotice(res.reason, true);
+          return;
+        }
+        engine?.refreshViewModelSkin?.();
+        showMarketNotice(`Куплено: ${w.name} · ${skin.name} (-${res.price} 🪙)`);
+        renderMarket();
+      });
+      grid.appendChild(card);
+    });
+  } else {
+    const ownedList = listOwnedNonDefault();
+    if (!ownedList.length) {
+      grid.innerHTML = '<div class="market-empty">У тебя пока нет купленных скинов для продажи.</div>';
+      return;
+    }
+    ownedList.forEach(({ weaponId, skinId }) => {
+      const w = WEAPONS[weaponId];
+      if (!w) return;
+      const skin = getSkinDef(weaponId, skinId);
+      const rar = getRarityDef(skin.rarity);
+      const payout = getSellPrice(weaponId, skinId);
+      const card = document.createElement('div');
+      card.className = `market-card rarity-${rar.id}`;
+      card.innerHTML = `
+        <div class="mc-swatch rarity-${rar.id}" style="background:${skin.swatch}"></div>
+        <div class="mc-meta">
+          <span class="mc-weapon">${w.name}</span>
+          <b class="mc-name">${skin.name}</b>
+          <span class="mc-rar rarity-${rar.id}">${rar.label}${rar.id === 'legendary' ? ' ✨' : ''}</span>
+        </div>
+        <button type="button" class="mc-btn is-sell">Продать · +${payout} 🪙</button>
+      `;
+      card.querySelector('.mc-btn').addEventListener('click', () => {
+        const res = sellSkin(weaponId, skinId);
+        if (!res.ok) {
+          showMarketNotice(res.reason, true);
+          return;
+        }
+        engine?.refreshViewModelSkin?.();
+        showMarketNotice(`Продано: ${w.name} · ${skin.name} (+${res.payout} 🪙)`);
+        renderMarket();
+      });
+      grid.appendChild(card);
+    });
+  }
+}
+
+function openMarket() {
+  renderMarket();
+  showModal('modal-market');
+}
+
+document.getElementById('btn-top-market')?.addEventListener('click', openMarket);
+document.getElementById('btn-market')?.addEventListener('click', openMarket);
+document.getElementById('btn-armory-market')?.addEventListener('click', () => {
+  hideModal('modal-armory');
+  openMarket();
+});
+document.querySelectorAll('.market-tab').forEach((tab) => {
+  tab.addEventListener('click', () => {
+    marketTab = tab.dataset.mtab || 'buy';
+    renderMarket();
+  });
+});
+document.querySelectorAll('.mf-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    marketFilter = btn.dataset.mfilter || 'all';
+    renderMarket();
+  });
+});
+syncCoinCounters();
 
 document.getElementById('btn-armory').addEventListener('click', () => {
   renderArmory();

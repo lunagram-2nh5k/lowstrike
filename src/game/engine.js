@@ -2617,6 +2617,7 @@ export class LowStrikeEngine {
 
     this.viewModel.muzzle.visible = p.muzzleTimer > 0;
     if (p.muzzleTimer > 0) this.viewModel.muzzle.rotation.z += dt * 30;
+    this.viewModel.updateParticles?.(dt);
 
     // Tick animation timers
     if (p.drawTimer > 0) p.drawTimer = Math.max(0, p.drawTimer - dt);

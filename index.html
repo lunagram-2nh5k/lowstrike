@@ -43,6 +43,7 @@
             <span class="mr-elo" id="mr-elo">100</span>
           </div>
           <div class="menu-stats" id="menu-stats">
+            <button class="coin-pill" id="btn-top-market" type="button" title="Открыть рынок">🪙 <b id="stat-coins">250</b></button>
             <span>Победы: <b id="stat-wins">0</b></span>
             <span>Убийства: <b id="stat-kills">0</b></span>
           </div>
@@ -189,7 +190,8 @@
             </button>
 
             <!-- Secondary Menu Actions -->
-            <div class="menu-secondary quad">
+            <div class="menu-secondary quin">
+              <button id="btn-market" class="sec-btn sec-btn-gold">РЫНОК</button>
               <button id="btn-crosshair" class="sec-btn">ПРИЦЕЛ</button>
               <button id="btn-ranks" class="sec-btn">РАНГИ</button>
               <button id="btn-armory" class="sec-btn">ОРУЖИЕ</button>
@@ -601,9 +603,38 @@
         <div class="modal-card modal-wide">
           <div class="modal-head">
             <h2>АРСЕНАЛ LOWSTRIKE</h2>
-            <button class="modal-close" data-close="modal-armory" type="button">✕</button>
+            <div class="head-actions">
+              <button class="coin-pill" id="btn-armory-market" type="button">🛒 Рынок · <b id="armory-coins">250</b></button>
+              <button class="modal-close" data-close="modal-armory" type="button">✕</button>
+            </div>
           </div>
           <div id="armory-grid" class="armory-grid"></div>
+        </div>
+      </div>
+
+      <!-- Market Modal (Coins & Skins Shop) -->
+      <div id="modal-market" class="modal hidden">
+        <div class="modal-card modal-wide">
+          <div class="modal-head">
+            <h2>РЫНОК СКИНОВ</h2>
+            <div class="head-actions">
+              <span class="coin-pill static">🪙 <b id="market-coins">250</b></span>
+              <button class="modal-close" data-close="modal-market" type="button">✕</button>
+            </div>
+          </div>
+          <div class="market-tabs" role="tablist">
+            <button class="market-tab active" data-mtab="buy" type="button">Купить</button>
+            <button class="market-tab" data-mtab="sell" type="button">Продать</button>
+          </div>
+          <div class="market-filters" id="market-filters">
+            <button class="mf-btn active" data-mfilter="all" type="button">Все</button>
+            <button class="mf-btn mf-epic" data-mfilter="epic" type="button">Эпический</button>
+            <button class="mf-btn mf-mythic" data-mfilter="mythic" type="button">Мифический</button>
+            <button class="mf-btn mf-legendary" data-mfilter="legendary" type="button">Легендарный</button>
+            <button class="mf-btn" data-mfilter="knife" type="button">Ножи</button>
+          </div>
+          <div class="market-notice hidden" id="market-notice"></div>
+          <div id="market-grid" class="market-grid"></div>
         </div>
       </div>
 

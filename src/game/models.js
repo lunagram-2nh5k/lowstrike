@@ -466,6 +466,43 @@ export function createViewModel(teamId = 'ct') {
   modelWrap.rotation.y = Math.PI;
   gunHolder.add(rArm, rHand, lArm, lHand, modelWrap, muzzle);
 
+  // Lightweight legendary-skin spark particles (only visible when a legendary skin is equipped)
+  const P_COUNT = 18;
+  const pPos = new Float32Array(P_COUNT * 3);
+  const pVel = new Float32Array(P_COUNT * 3);
+  const pLife = new Float32Array(P_COUNT);
+  const pGeo = new THREE.BufferGeometry();
+  pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+  const pMat = new THREE.PointsMaterial({
+    color: 0xffc45c,
+    size: 0.022,
+    transparent: true,
+    opacity: 0.85,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const legendaryPts = new THREE.Points(pGeo, pMat);
+  legendaryPts.visible = false;
+  let pRangeZ = [0.05, 0.35];
+  let pSpanY = 0.045;
+  let pSpanX = 0.04;
+  let pTime = 0;
+
+  function resetParticle(i) {
+    const z0 = pRangeZ[0];
+    const z1 = pRangeZ[1];
+    pPos[i * 3] = (Math.random() - 0.5) * pSpanX;
+    pPos[i * 3 + 1] = (Math.random() - 0.5) * pSpanY;
+    pPos[i * 3 + 2] = z0 + Math.random() * (z1 - z0);
+    pVel[i * 3] = (Math.random() - 0.5) * 0.035;
+    pVel[i * 3 + 1] = 0.04 + Math.random() * 0.075;
+    pVel[i * 3 + 2] = (Math.random() - 0.5) * 0.025;
+    pLife[i] = 0.45 + Math.random() * 0.75;
+  }
+
+  for (let i = 0; i < P_COUNT; i++) resetParticle(i);
+  modelWrap.add(legendaryPts);
+
   root.position.set(0.28, -0.26, -0.44);
 
   return {
@@ -483,6 +520,31 @@ export function createViewModel(teamId = 'ct') {
       }
       const m = createWeaponModel(weaponId, skinId);
       modelWrap.add(m);
+      modelWrap.add(legendaryPts);
+
+      const skinDef = getSkinDef(weaponId, skinId);
+      if (skinDef.rarity === 'legendary' && weaponId !== 'bomb') {
+        legendaryPts.visible = true;
+        pMat.color.setHex(skinDef.particleColor ?? 0xffb340);
+        const spans = {
+          ak47: [[-0.08, 0.56], 0.075, 0.06],
+          m4a1: [[-0.06, 0.56], 0.075, 0.06],
+          mp5: [[-0.05, 0.34], 0.065, 0.055],
+          awp: [[-0.12, 0.78], 0.085, 0.065],
+          deagle: [[-0.02, 0.24], 0.055, 0.045],
+          usp: [[-0.02, 0.28], 0.05, 0.04],
+          glock: [[-0.02, 0.20], 0.05, 0.04],
+          knife: [[0.08, 0.36], 0.055, 0.03]
+        };
+        const sp = spans[weaponId] || [[0.0, 0.3], 0.06, 0.05];
+        pRangeZ = sp[0];
+        pSpanY = sp[1];
+        pSpanX = sp[2];
+        for (let i = 0; i < P_COUNT; i++) resetParticle(i);
+        pGeo.attributes.position.needsUpdate = true;
+      } else {
+        legendaryPts.visible = false;
+      }
 
       // Position muzzle tip per weapon
       const tips = {
@@ -531,6 +593,22 @@ export function createViewModel(teamId = 'ct') {
       const nt = TEAMS[newTeamId];
       sleeveMat.color.setHex(nt.sleeve);
       gloveMat.color.setHex(nt.glove);
+    },
+    updateParticles(dt) {
+      if (!legendaryPts.visible) return;
+      pTime += dt;
+      pMat.opacity = 0.68 + Math.sin(pTime * 4.5) * 0.22;
+      for (let i = 0; i < P_COUNT; i++) {
+        pLife[i] -= dt;
+        if (pLife[i] <= 0) {
+          resetParticle(i);
+        } else {
+          pPos[i * 3] += pVel[i * 3] * dt;
+          pPos[i * 3 + 1] += pVel[i * 3 + 1] * dt;
+          pPos[i * 3 + 2] += pVel[i * 3 + 2] * dt;
+        }
+      }
+      pGeo.attributes.position.needsUpdate = true;
     }
   };
 }
