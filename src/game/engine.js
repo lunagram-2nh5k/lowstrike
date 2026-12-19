@@ -692,20 +692,25 @@ export class LowStrikeEngine {
     if (msg.t === 'roundStart') {
       this._applyLanRoundStart(msg);
     } else if (msg.t === 'ps' && msg.id && msg.id !== this.lanSelfId) {
+      // Ignore stale position/death packets from previous rounds!
+      if (typeof msg.round === 'number' && msg.round !== this.roundNum) return;
       const rp = this.lanPlayers.get(msg.id);
       if (rp) {
         rp.targetPos.set(msg.x, msg.y, msg.z);
         rp.targetYaw = msg.yaw;
-        rp.hp = msg.hp ?? rp.hp;
+        if (this.phase === 'live' || this.phase === 'planted') {
+          rp.hp = msg.hp ?? rp.hp;
+          if (msg.alive === false && rp.alive) {
+            this._markRemoteDead(rp);
+          }
+        }
         if (msg.wId && msg.wId !== rp.weaponId) {
           rp.weaponId = msg.wId;
           rp.meshObj.setWeapon(msg.wId);
         }
-        if (msg.alive === false && rp.alive) {
-          this._markRemoteDead(rp);
-        }
       }
     } else if (msg.t === 'shot' && msg.id !== this.lanSelfId) {
+      if (typeof msg.round === 'number' && msg.round !== this.roundNum) return;
       const rp = this.lanPlayers.get(msg.id);
       if (rp) rp.muzzleTimer = 0.06;
       const fromV = new THREE.Vector3(msg.fx, msg.fy, msg.fz);
@@ -714,9 +719,12 @@ export class LowStrikeEngine {
       const d = fromV.distanceTo(this.player.pos);
       this.sound.playShot(msg.wId || 'm4a1', Math.max(0.08, Math.min(0.65, 1 - d / 48)));
     } else if (msg.t === 'dmg' && msg.targetId === this.lanSelfId) {
+      if (typeof msg.round === 'number' && msg.round !== this.roundNum) return;
+      if (this.phase === 'buy' || this.phase === 'postRound') return;
       const att = this.lanPlayers.get(msg.killerId) || { name: msg.killerName || 'ENEMY', team: msg.killerTeam || 't', pos: this.player.pos };
       this._damagePlayer(msg.dmg, att, !!msg.head, msg.weapon || 'AK-47', true);
     } else if (msg.t === 'kill') {
+      if (typeof msg.round === 'number' && msg.round !== this.roundNum) return;
       const vic = msg.victimId === this.lanSelfId ? this.operators[0] : this.lanPlayers.get(msg.victimId);
       if (vic && vic.isRemote && vic.alive) this._markRemoteDead(vic);
       if (msg.victimId === this.lanSelfId && this.player.alive) {
@@ -805,6 +813,8 @@ export class LowStrikeEngine {
 
   _hostHandleRemoteHit(attacker, msg) {
     if (!attacker || !msg.targetId) return;
+    if (typeof msg.round === 'number' && msg.round !== this.roundNum) return;
+    if (this.phase !== 'live' && this.phase !== 'planted') return;
     if (msg.targetId === this.lanSelfId) {
       this._damagePlayer(msg.dmg, attacker, !!msg.head, msg.weapon || '');
       return;
@@ -812,9 +822,10 @@ export class LowStrikeEngine {
     const target = this.lanPlayers.get(msg.targetId);
     if (!target || !target.alive) return;
     target.hp -= msg.dmg;
-    this.lanTransport?.sendToClient(msg.targetId, {
+    this.lanTransport?.sendToClient(target.id, {
       t: 'dmg',
-      targetId: msg.targetId,
+      round: this.roundNum,
+      targetId: target.id,
       dmg: msg.dmg,
       head: !!msg.head,
       weapon: msg.weapon || '',
@@ -826,6 +837,7 @@ export class LowStrikeEngine {
       this._markRemoteDead(target);
       const killPkt = {
         t: 'kill',
+        round: this.roundNum,
         killerId: attacker.id,
         killerName: attacker.name,
         killerTeam: attacker.team,
@@ -1378,6 +1390,7 @@ export class LowStrikeEngine {
       this.lanTransport.emitNet({
         t: 'ps',
         id: this.lanSelfId,
+        round: this.roundNum,
         x: Number(p.pos.x.toFixed(2)),
         y: Number(p.pos.y.toFixed(2)),
         z: Number(p.pos.z.toFixed(2)),
@@ -1807,6 +1820,7 @@ export class LowStrikeEngine {
             rp.hp -= dmg;
             this.lanTransport?.sendToClient(rp.id, {
               t: 'dmg',
+              round: this.roundNum,
               targetId: rp.id,
               dmg,
               head: isHead,
@@ -1821,6 +1835,7 @@ export class LowStrikeEngine {
               if (isHead) this.matchStats.headshots++;
               const killPkt = {
                 t: 'kill',
+                round: this.roundNum,
                 killerId: this.lanSelfId,
                 killerName: this.player.name,
                 killerTeam: this.player.team,
@@ -1843,6 +1858,7 @@ export class LowStrikeEngine {
           } else {
             this.lanTransport?.sendToHost({
               t: 'hit',
+              round: this.roundNum,
               targetId: rp.id,
               dmg,
               head: isHead,
@@ -1978,6 +1994,7 @@ export class LowStrikeEngine {
       if (this.isLan && this.lanRole === 'host') {
         const killPkt = {
           t: 'kill',
+          round: this.roundNum,
           killerId: attacker?.id || '',
           killerName: attacker?.name || 'BOT',
           killerTeam: attacker?.team || 't',

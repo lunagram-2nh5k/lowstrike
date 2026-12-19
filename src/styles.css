@@ -47,12 +47,12 @@ body,
   display: block;
 }
 
-/* ====== Sniper Scope Overlay (static two lines) ====== */
+/* ====== Sniper Scope Overlay (static two lines, strictly below HUD buttons) ====== */
 #scope-overlay {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  z-index: 23;
+  z-index: 15;
   background: radial-gradient(circle at center, transparent 36%, rgba(0, 0, 0, 0.96) 37.5%);
 }
 .scope-line {
