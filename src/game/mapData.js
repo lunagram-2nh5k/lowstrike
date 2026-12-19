@@ -169,8 +169,8 @@ const BASE_SPAWNS = Object.fromEntries(Object.entries(SPAWNS).map(([t,a])=>[t,a.
 const BASE_SITES = [SITE_A,SITE_B].map(s=>({center:s.center.clone(),minX:s.minX,maxX:s.maxX,minZ:s.minZ,maxZ:s.maxZ,plantSpots:s.plantSpots.map(p=>p.clone())}));
 export let ACTIVE_MAP = 'dust';
 const MAP_SHAPES = {
-  dust:{scale:1,turn:0,b:true}, mirage:{scale:.86,turn:1,b:true}, 'dust-mini':{scale:.48,turn:0,b:false},
-  'mirage-mini':{scale:.48,turn:1,b:false}, 'duel-yard':{scale:.32,turn:0,b:false}, 'duel-hangar':{scale:.32,turn:1,b:false}
+  dust:{scale:1,turn:0,b:true}, mirage:{scale:1,turn:1,b:true}, 'dust-mini':{scale:.78,turn:0,b:false},
+  'mirage-mini':{scale:.78,turn:1,b:false}, 'duel-yard':{scale:.72,turn:0,b:false}, 'duel-hangar':{scale:.72,turn:1,b:false}
 };
 function xy(x,z,k,turn){let a=x*k,b=z*k;for(let i=0;i<turn;i++)[a,b]=[b,-a];return[a,b]}
 export function setActiveMap(id='dust') {
