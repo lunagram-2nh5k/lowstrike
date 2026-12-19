@@ -37,7 +37,7 @@ prefs.rankedMode ||= 'competitive';
 prefs.rankedMap ||= 'dust';
 const RATING_KEY = 'lowstrike_ranked_mmr';
 let rating = Number(localStorage.getItem(RATING_KEY)) || 100;
-const rankedMaps = { competitive: [['dust','De Dust · A + B'],['mirage','De Mirage · A + B']], duo: [['dust-mini','De Dust Mini · B + мид'],['mirage-mini','De Mirage Mini · B + мид']], duel: [['duel-yard','Арена · двор'],['duel-hangar','Арена · ангар']] };
+const rankedMaps = { competitive: [['dust','De Dust'],['mirage','De Mirage']], duo: [['dust-mini','De Dust Mini'],['mirage-mini','De Mirage Mini']], duel: [['duel-yard','Арена · двор'],['duel-hangar','Арена · ангар']] };
 function rankTitle(mmr) {
   if (mmr >= 2000) return 'ЛЕГЕНДА'; if (mmr >= 1900) return 'ЭЛИТА'; if (mmr >= 1800) return 'МАСТЕР';
   if (mmr >= 1700) return 'ЧЕМПИОН'; if (mmr >= 1600) return 'РЕЙНДЖЕР'; if (mmr >= 1500) return 'ФЕНИКС';
@@ -46,8 +46,7 @@ function rankTitle(mmr) {
   return `БРОНЗА ${Math.max(1,Math.min(4,Math.floor((mmr-100)/100)+1))}`;
 }
 function updateRank() { document.getElementById('rank-name').textContent=rankTitle(rating); document.getElementById('rank-mmr').textContent=rating; }
-function updateMapOptions() { const sel=document.getElementById('rank-map'); sel.innerHTML=rankedMaps[prefs.rankedMode].map(([v,t])=>`<option value="${v}">${t}</option>`).join(''); sel.value=prefs.rankedMap; if(sel.selectedIndex<0) sel.selectedIndex=0; prefs.rankedMap=sel.value; savePrefs(prefs); }
-updateMapOptions(); updateRank();
+updateRank();
 document.querySelectorAll('.rank-mode').forEach(btn=>btn.classList.toggle('active',btn.dataset.mode===prefs.rankedMode));
 
 // DOM references
@@ -315,9 +314,8 @@ document.querySelectorAll('.team-btn').forEach((btn) => {
 });
 
 document.querySelectorAll('.rank-mode').forEach((btn) => btn.addEventListener('click', () => {
-  prefs.rankedMode=btn.dataset.mode; document.querySelectorAll('.rank-mode').forEach(x=>x.classList.toggle('active',x===btn)); updateMapOptions(); savePrefs(prefs);
+  prefs.rankedMode=btn.dataset.mode; document.querySelectorAll('.rank-mode').forEach(x=>x.classList.toggle('active',x===btn)); savePrefs(prefs);
 }));
-document.getElementById('rank-map').addEventListener('change',e=>{prefs.rankedMap=e.target.value;savePrefs(prefs)});
 
 document.querySelectorAll('.diff-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
@@ -329,13 +327,16 @@ document.querySelectorAll('.diff-btn').forEach((btn) => {
   });
 });
 
-document.getElementById('btn-play').addEventListener('click', () => {
-  engine.unlockAudio();
-  mainMenu.classList.add('hidden');
-  hud.classList.remove('hidden');
-  touch.reset();
-  engine.startMatch(prefs.team, prefs.enemyDiff, prefs.allyDiff, prefs.rankedMode, prefs.rankedMap);
+let queueTimer=null, acceptTimer=null, queueSeconds=0, acceptedMatch=false, matchMap='dust', matchTeam='ct', matchDiff='easy';
+const queueModal=document.getElementById('matchmaking-modal');
+function closeQueue(){clearInterval(queueTimer);clearInterval(acceptTimer);queueModal.classList.add('hidden');document.getElementById('match-found').classList.add('hidden');document.getElementById('matchmaking-search').classList.remove('hidden');acceptedMatch=false;}
+function beginRankedMatch(){closeQueue();engine.unlockAudio();mainMenu.classList.add('hidden');hud.classList.remove('hidden');touch.reset();engine.startMatch(matchTeam,matchDiff,matchDiff,prefs.rankedMode,matchMap);}
+document.getElementById('btn-play').addEventListener('click',()=>{
+  queueModal.classList.remove('hidden');document.getElementById('matchmaking-search').classList.remove('hidden');document.getElementById('match-found').classList.add('hidden');
+  document.getElementById('matchmaking-title').textContent='ПОИСК МАТЧА';queueSeconds=0;clearInterval(queueTimer);queueTimer=setInterval(()=>{queueSeconds++;document.getElementById('matchmaking-time').textContent=`00:${String(queueSeconds).padStart(2,'0')}`;if(queueSeconds>=3){clearInterval(queueTimer);const options=rankedMaps[prefs.rankedMode];[matchMap]=options[Math.floor(Math.random()*options.length)];matchTeam=Math.random()<.5?'ct':'t';matchDiff=rating>=1500?'hard':rating>=500?'normal':'easy';document.getElementById('match-map-name').textContent=`НАЙДЕН МАТЧ · ${options.find(x=>x[0]===matchMap)[1]}`;document.getElementById('match-ready-list').innerHTML=['ACE_KZ','smoke_7','Mira','Nomad','Karat','BALA','RushB','S1mpleKZ','Kaktus'].map(n=>`<span class="ready">✓ ${n}</span>`).join('');document.getElementById('matchmaking-search').classList.add('hidden');document.getElementById('match-found').classList.remove('hidden');document.getElementById('ready-count').textContent='9/10';let left=15;clearInterval(acceptTimer);acceptTimer=setInterval(()=>{left--;document.getElementById('accept-countdown').textContent=`Подтвердите готовность · ${left} сек`;if(left<=0)closeQueue()},1000);}},1000);
 });
+document.getElementById('btn-accept-match').addEventListener('click',()=>{if(acceptedMatch)return;acceptedMatch=true;document.getElementById('ready-count').textContent='10/10';document.getElementById('matchmaking-title').textContent='МАТЧ ПРИНЯТ';setTimeout(beginRankedMatch,900)});
+document.getElementById('matchmaking-close').addEventListener('click',closeQueue);
 
 // Weapon slot buttons
 document.querySelectorAll('.wslot').forEach((btn) => {
@@ -475,7 +476,7 @@ document.getElementById('btn-resume').addEventListener('click', () => {
 document.getElementById('btn-restart').addEventListener('click', () => {
   hideModal('modal-pause');
   touch.reset();
-  engine.startMatch(prefs.team, prefs.enemyDiff, prefs.allyDiff, prefs.rankedMode, prefs.rankedMap);
+  engine.startMatch(engine.playerTeam, engine.enemyDiffId, engine.allyDiffId, engine.rankedMode, engine.activeMapId);
 });
 document.getElementById('btn-menu').addEventListener('click', () => {
   hideModal('modal-pause');
@@ -490,8 +491,7 @@ document.getElementById('btn-menu').addEventListener('click', () => {
 
 document.getElementById('btn-play-again').addEventListener('click', () => {
   hideModal('modal-match-end');
-  touch.reset();
-  engine.startMatch(prefs.team, prefs.enemyDiff, prefs.allyDiff, prefs.rankedMode, prefs.rankedMap);
+  touch.reset(); document.getElementById('btn-play').click();
 });
 document.getElementById('btn-end-menu').addEventListener('click', () => {
   hideModal('modal-match-end');

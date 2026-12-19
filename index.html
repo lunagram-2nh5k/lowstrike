@@ -111,49 +111,11 @@
                 <button class="rank-mode" data-mode="duo">НАПАРНИКИ</button>
                 <button class="rank-mode" data-mode="duel">ДУЭЛЬ</button>
               </div>
-              <label class="rank-map-label">КАРТА <select id="rank-map"></select></label>
+              <div class="rank-map-label">КАРТА <b>ВЫБИРАЕТСЯ СЛУЧАЙНО</b></div>
             </section>
-            <!-- Team Choice -->
-            <div class="menu-row">
-              <button class="team-btn team-ct active" data-team="ct">
-                <span class="team-icon">🛡</span>
-                <span class="team-meta">
-                  <b>СПЕЦНАЗ (CT)</b>
-                  <small>Обезвредить бомбу</small>
-                </span>
-              </button>
-              <button class="team-btn team-t" data-team="t">
-                <span class="team-icon">💣</span>
-                <span class="team-meta">
-                  <b>АТАКА (T)</b>
-                  <small>Установить на A</small>
-                </span>
-              </button>
-            </div>
-
-            <!-- Dual AI Difficulty Pills: Enemies & Allies -->
-            <div class="diff-block">
-              <div class="diff-line">
-                <span class="diff-lbl">Враги</span>
-                <div class="diff-row" role="group" aria-label="Сложность врагов">
-                  <button class="diff-btn" data-ai="enemy" data-diff="easy">Лёгкий</button>
-                  <button class="diff-btn active" data-ai="enemy" data-diff="normal">Средний</button>
-                  <button class="diff-btn" data-ai="enemy" data-diff="hard">Сложный</button>
-                </div>
-              </div>
-              <div class="diff-line">
-                <span class="diff-lbl">Союзники</span>
-                <div class="diff-row" role="group" aria-label="Сложность союзников">
-                  <button class="diff-btn" data-ai="ally" data-diff="easy">Лёгкий</button>
-                  <button class="diff-btn active" data-ai="ally" data-diff="normal">Средний</button>
-                  <button class="diff-btn" data-ai="ally" data-diff="hard">Сложный</button>
-                </div>
-              </div>
-            </div>
-
             <!-- Primary CTA -->
             <button id="btn-play" class="btn-play">
-              <span>ИГРАТЬ</span>
+              <span>ИСКАТЬ МАТЧ</span>
               <span class="play-arrow">▶</span>
             </button>
 
@@ -164,6 +126,16 @@
               <button id="btn-guide" class="sec-btn">УПРАВЛЕНИЕ</button>
             </div>
           </div>
+        </div>
+      </div>
+
+      <div id="matchmaking-modal" class="matchmaking-overlay hidden">
+        <div class="matchmaking-card">
+          <button id="matchmaking-close" class="matchmaking-close">✕</button>
+          <div class="matchmaking-kicker">LOWSTRIKE · РЕЙТИНГОВЫЙ ПОИСК</div>
+          <h2 id="matchmaking-title">ПОИСК МАТЧА</h2>
+          <div id="matchmaking-search"><div class="matchmaking-spinner"></div><p>Подбираем игроков вашего ранга…</p><b id="matchmaking-time">00:00</b></div>
+          <div id="match-found" class="hidden"><div id="match-map-name" class="found-map"></div><div id="match-ready-list" class="ready-grid"></div><p>Готовы <b id="ready-count">9/10</b></p><button id="btn-accept-match" class="btn-play" type="button">ПРИНЯТЬ МАТЧ</button><small id="accept-countdown">Подтвердите готовность</small></div>
         </div>
       </div>
 
