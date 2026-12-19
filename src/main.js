@@ -10,6 +10,7 @@ import { HudLayoutManager } from './game/hudLayout.js';
 // Saved user preferences
 const PREFS_KEY = 'lowstrike_prefs';
 const defaultPrefs = {
+  queue: 'casual', // 'casual' | 'ranked'
   mode: 'competitive',
   mapId: 'dust2_comp',
   team: 'ct',
@@ -92,7 +93,11 @@ const crosshairMgr = new CrosshairManager();
 // Create engine
 const engine = new LowStrikeEngine(canvas, {
   onBanner: showBanner,
-  onScope: (active) => scopeOverlay.classList.toggle('hidden', !active),
+  onScope: (active) => {
+    scopeOverlay.classList.toggle('hidden', !active);
+    // Hide custom crosshair while looking through the static 2-line sniper scope
+    document.getElementById('crosshair')?.classList.toggle('hidden', !!active);
+  },
   onHitmarker: (isHead) => {
     hitmarker.classList.toggle('head', !!isHead);
     hitmarker.classList.add('show');
@@ -135,8 +140,10 @@ const engine = new LowStrikeEngine(canvas, {
     document.getElementById('end-hs').textContent = res.stats.headshots;
     document.getElementById('end-plants').textContent = res.stats.plants;
 
-    // Populate Ranked Elo card
-    if (res.rankAfter) {
+    // Populate Ranked Elo card (only show Elo change for Ranked matches!)
+    const rankCard = document.getElementById('end-rank-card');
+    if (res.isRanked && res.rankAfter) {
+      rankCard?.classList.remove('hidden');
       const rIcon = document.getElementById('end-rank-icon');
       const rName = document.getElementById('end-rank-name');
       const rMode = document.getElementById('end-rank-mode');
@@ -159,6 +166,20 @@ const engine = new LowStrikeEngine(canvas, {
       rBar.style.width = `${res.rankAfter.progress}%`;
       rBar.style.background = res.rankAfter.color;
       rPromo.classList.toggle('hidden', !res.promoted);
+    } else if (rankCard) {
+      rankCard.classList.remove('hidden');
+      document.getElementById('end-rank-icon').textContent = '🎯';
+      document.getElementById('end-rank-icon').style.color = '#6ab0ff';
+      document.getElementById('end-rank-name').textContent = 'Обычная игра';
+      document.getElementById('end-rank-name').style.color = '#ffffff';
+      document.getElementById('end-rank-mode').textContent = res.modeLabel || '';
+      const rDelta = document.getElementById('end-elo-delta');
+      rDelta.textContent = '0 ELO';
+      rDelta.className = '';
+      document.getElementById('end-elo-total').textContent = 'Рейтинг не меняется';
+      document.getElementById('end-elo-bar').style.width = '100%';
+      document.getElementById('end-elo-bar').style.background = '#6ab0ff';
+      document.getElementById('end-promo').classList.add('hidden');
     }
 
     updateMenuStats();
@@ -460,6 +481,14 @@ function applyPrefs() {
   document.getElementById('set-autofire').checked = prefs.autoFire;
   document.getElementById('set-sound').checked = prefs.sound;
 
+  document.querySelectorAll('.queue-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.queue === prefs.queue);
+  });
+  const isRanked = prefs.queue === 'ranked';
+  document.getElementById('ranked-random-note')?.classList.toggle('hidden', !isRanked);
+  document.getElementById('map-selector')?.classList.toggle('hidden', isRanked);
+  document.getElementById('team-selector')?.classList.toggle('hidden', isRanked);
+
   document.querySelectorAll('.mode-btn').forEach((b) => {
     b.classList.toggle('active', b.dataset.mode === prefs.mode);
   });
@@ -486,6 +515,14 @@ syncCrosshairUi();
 updateMenuStats();
 
 // ====== Menu Bindings ======
+document.querySelectorAll('.queue-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    prefs.queue = btn.dataset.queue === 'ranked' ? 'ranked' : 'casual';
+    savePrefs(prefs);
+    applyPrefs();
+  });
+});
+
 document.querySelectorAll('.mode-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
     prefs.mode = btn.dataset.mode;
@@ -521,7 +558,7 @@ document.getElementById('btn-play').addEventListener('click', () => {
   mainMenu.classList.add('hidden');
   hud.classList.remove('hidden');
   touch.reset();
-  engine.startMatch(prefs.team, prefs.enemyDiff, prefs.allyDiff, prefs.mode, prefs.mapId);
+  engine.startMatch(prefs.team, prefs.enemyDiff, prefs.allyDiff, prefs.mode, prefs.mapId, prefs.queue === 'ranked');
 });
 
 // Weapon slot buttons
@@ -665,12 +702,13 @@ document.getElementById('btn-resume').addEventListener('click', () => {
 document.getElementById('btn-restart').addEventListener('click', () => {
   hideModal('modal-pause');
   touch.reset();
-  engine.startMatch(prefs.team, prefs.enemyDiff, prefs.allyDiff, prefs.mode, prefs.mapId);
+  engine.startMatch(prefs.team, prefs.enemyDiff, prefs.allyDiff, prefs.mode, prefs.mapId, prefs.queue === 'ranked');
 });
 document.getElementById('btn-menu').addEventListener('click', () => {
   hideModal('modal-pause');
   hideModal('modal-buy');
   scopeOverlay.classList.add('hidden');
+  document.getElementById('crosshair')?.classList.remove('hidden');
   hud.classList.add('hidden');
   mainMenu.classList.remove('hidden');
   updateMenuStats();
@@ -681,11 +719,12 @@ document.getElementById('btn-menu').addEventListener('click', () => {
 document.getElementById('btn-play-again').addEventListener('click', () => {
   hideModal('modal-match-end');
   touch.reset();
-  engine.startMatch(prefs.team, prefs.enemyDiff, prefs.allyDiff, prefs.mode, prefs.mapId);
+  engine.startMatch(prefs.team, prefs.enemyDiff, prefs.allyDiff, prefs.mode, prefs.mapId, prefs.queue === 'ranked');
 });
 document.getElementById('btn-end-menu').addEventListener('click', () => {
   hideModal('modal-match-end');
   scopeOverlay.classList.add('hidden');
+  document.getElementById('crosshair')?.classList.remove('hidden');
   hud.classList.add('hidden');
   mainMenu.classList.remove('hidden');
   updateMenuStats();

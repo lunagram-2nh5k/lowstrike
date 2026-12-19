@@ -103,6 +103,7 @@ export class LowStrikeEngine {
 
     // Mode & Settings
     this.mode = 'menu'; // 'menu' | 'playing' | 'paused'
+    this.isRanked = false;
     this.modeId = 'competitive';
     this.mapId = 'dust2_comp';
     this.playerTeam = 'ct';
@@ -297,32 +298,41 @@ export class LowStrikeEngine {
   }
 
   // --- Match Flow ---
-  startMatch(teamId, enemyDiffId, allyDiffId = enemyDiffId, modeId = this.modeId, mapId = this.mapId) {
+  startMatch(teamId, enemyDiffId, allyDiffId = enemyDiffId, modeId = this.modeId, mapId = this.mapId, isRanked = false) {
     this.sound.unlock();
+    this.isRanked = !!isRanked;
     this.modeId = GAME_MODES[modeId] ? modeId : 'competitive';
     const modeCfg = GAME_MODES[this.modeId];
-    const chosenMap = modeCfg.maps.includes(mapId) ? mapId : modeCfg.maps[0];
+
+    // In Ranked: both map and side (CT/T) are strictly randomized!
+    const chosenMap = this.isRanked
+      ? modeCfg.maps[Math.floor(Math.random() * modeCfg.maps.length)]
+      : (modeCfg.maps.includes(mapId) ? mapId : modeCfg.maps[0]);
+    const chosenTeam = this.isRanked
+      ? (Math.random() < 0.5 ? 'ct' : 't')
+      : teamId;
+
     this._loadMap(chosenMap);
 
-    this.playerTeam = teamId;
+    this.playerTeam = chosenTeam;
     this.enemyDiffId = DIFFICULTY[enemyDiffId] ? enemyDiffId : 'normal';
     this.allyDiffId = DIFFICULTY[allyDiffId] ? allyDiffId : 'normal';
     this.score = { ct: 0, t: 0 };
     this.roundNum = 1;
     this.matchStats = { kills: 0, deaths: 0, headshots: 0, plants: 0 };
 
-    this.player.team = teamId;
+    this.player.team = chosenTeam;
     this.player.cash = modeCfg.startCash;
     this.player.hasDefuseKit = false;
     this.player.armor = 100;
     this.player.slots = {
       primary: null,
-      pistol: teamId === 'ct' ? 'usp' : 'glock',
+      pistol: chosenTeam === 'ct' ? 'usp' : 'glock',
       knife: 'knife',
       bomb: null
     };
     this._resetAmmoForPlayer();
-    this.viewModel.setTeam(teamId);
+    this.viewModel.setTeam(chosenTeam);
 
     this.mode = 'playing';
     this._clearBots();
@@ -514,10 +524,11 @@ export class LowStrikeEngine {
         ? (this.playerTeam === 't' ? 'Установите бомбу C4 на точку A или B' : 'Защитите точки A и B')
         : (this.playerTeam === 't' ? `Установите бомбу C4 на точку ${this.mapDef.sites[0].id}` : `Защитите точку ${this.mapDef.sites[0].id}`);
 
+    const bannerTag = this.isRanked ? `РЕЙТИНГ · ${this.playerTeam.toUpperCase()}` : `ОБЫЧНАЯ · ${this.playerTeam.toUpperCase()}`;
     this.ui.onBanner?.(
       `РАУНД ${this.roundNum} · ${this.mapDef.name.toUpperCase()}`,
-      objectiveHint,
-      2.3
+      `${bannerTag} · ${objectiveHint}`,
+      2.4
     );
     this.ui.onKillFeedClear?.();
   }
@@ -586,6 +597,7 @@ export class LowStrikeEngine {
     this.player.activeSlot = slot;
     this.player.reloadTimer = 0;
     this.player.ads = false;
+    this.ui.onScope?.(false);
     this.camera.fov = this.baseFov;
     this.camera.updateProjectionMatrix();
     this.viewModel.setWeapon(wId);
@@ -783,25 +795,37 @@ export class LowStrikeEngine {
           if (won) this.totalStats.wins++;
           this._saveStats();
 
-          // Update Ranked Elo for the current mode!
-          const slot = this.rankedData[this.modeId] || { elo: 100, wins: 0, losses: 0 };
-          const eloBefore = slot.elo;
-          const rankBefore = getRankFromElo(eloBefore);
-          const rawDelta = computeEloDelta({
-            won,
-            mode: this.modeId,
-            kills: this.matchStats.kills,
-            deaths: this.matchStats.deaths,
-            headshots: this.matchStats.headshots,
-            enemyDiff: this.enemyDiffId
-          });
-          const eloAfter = clampElo(eloBefore + rawDelta);
-          const rankAfter = getRankFromElo(eloAfter);
-          slot.elo = eloAfter;
-          if (won) slot.wins = (slot.wins || 0) + 1;
-          else slot.losses = (slot.losses || 0) + 1;
-          this.rankedData[this.modeId] = slot;
-          saveRankedData(this.rankedData);
+          // Update Ranked Elo ONLY in Ranked queue!
+          let eloPayload = { isRanked: this.isRanked };
+          if (this.isRanked) {
+            const slot = this.rankedData[this.modeId] || { elo: 100, wins: 0, losses: 0 };
+            const eloBefore = slot.elo;
+            const rankBefore = getRankFromElo(eloBefore);
+            const rawDelta = computeEloDelta({
+              won,
+              mode: this.modeId,
+              kills: this.matchStats.kills,
+              deaths: this.matchStats.deaths,
+              headshots: this.matchStats.headshots,
+              enemyDiff: this.enemyDiffId
+            });
+            const eloAfter = clampElo(eloBefore + rawDelta);
+            const rankAfter = getRankFromElo(eloAfter);
+            slot.elo = eloAfter;
+            if (won) slot.wins = (slot.wins || 0) + 1;
+            else slot.losses = (slot.losses || 0) + 1;
+            this.rankedData[this.modeId] = slot;
+            saveRankedData(this.rankedData);
+            eloPayload = {
+              isRanked: true,
+              eloBefore,
+              eloAfter,
+              eloDelta: eloAfter - eloBefore,
+              rankBefore,
+              rankAfter,
+              promoted: rankAfter.min > rankBefore.min
+            };
+          }
 
           this.ui.onMatchEnd?.({
             won,
@@ -811,12 +835,7 @@ export class LowStrikeEngine {
             scoreCt: this.score.ct,
             scoreT: this.score.t,
             stats: this.matchStats,
-            eloBefore,
-            eloAfter,
-            eloDelta: eloAfter - eloBefore,
-            rankBefore,
-            rankAfter,
-            promoted: rankAfter.min > rankBefore.min
+            ...eloPayload
           });
         } else {
           this.roundNum++;

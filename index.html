@@ -16,12 +16,10 @@
       <!-- Live 3D WebGL Canvas Container -->
       <canvas id="game-canvas"></canvas>
 
-      <!-- Scope Overlay (AWP / ADS) -->
+      <!-- Sniper Scope Overlay (static two lines only) -->
       <div id="scope-overlay" class="hidden">
-        <div class="scope-ring"></div>
         <div class="scope-line scope-h"></div>
         <div class="scope-line scope-v"></div>
-        <div class="scope-dot"></div>
       </div>
 
       <!-- Screen Flash / Damage Vignette -->
@@ -108,7 +106,17 @@
           </div>
 
           <div class="menu-panel">
-            <!-- Ranked Mode Selector -->
+            <!-- Queue Type: Casual vs Ranked -->
+            <div class="queue-row" role="group" aria-label="Тип матча">
+              <button class="queue-btn active" data-queue="casual" type="button">
+                <span>🎯 Обычная</span>
+              </button>
+              <button class="queue-btn ranked" data-queue="ranked" type="button">
+                <span>🏆 Рейтинговая</span>
+              </button>
+            </div>
+
+            <!-- Mode Selector (always chosen by player) -->
             <div class="mode-row" role="group" aria-label="Режим игры">
               <button class="mode-btn active" data-mode="competitive" type="button">
                 <b>5×5</b>
@@ -124,11 +132,17 @@
               </button>
             </div>
 
-            <!-- Map Selector Pills (auto-filtered by mode) -->
+            <!-- Ranked random notice (shown only in Ranked) -->
+            <div class="ranked-random-note hidden" id="ranked-random-note">
+              <span>🎲 Карта и сторона (CT / T) выбираются случайно</span>
+              <small>Влияет на твой рейтинг Elo</small>
+            </div>
+
+            <!-- Map Selector Pills (Casual only) -->
             <div class="map-row" id="map-selector"></div>
 
-            <!-- Team Choice -->
-            <div class="menu-row">
+            <!-- Team Choice (Casual only) -->
+            <div class="menu-row" id="team-selector">
               <button class="team-btn team-ct active" data-team="ct">
                 <span class="team-icon">🛡</span>
                 <span class="team-meta">

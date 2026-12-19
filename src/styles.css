@@ -47,51 +47,32 @@ body,
   display: block;
 }
 
-/* ====== Scope & FX Overlays ====== */
+/* ====== Sniper Scope Overlay (static two lines) ====== */
 #scope-overlay {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  z-index: 12;
-  background: radial-gradient(circle at center, transparent 32%, rgba(0, 0, 0, 0.98) 33%);
-}
-.scope-ring {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 64vmin;
-  height: 64vmin;
-  transform: translate(-50%, -50%);
-  border: 2px solid rgba(255, 255, 255, 0.72);
-  border-radius: 50%;
+  z-index: 23;
+  background: radial-gradient(circle at center, transparent 36%, rgba(0, 0, 0, 0.96) 37.5%);
 }
 .scope-line {
-  position: absolute;
-  background: rgba(15, 15, 15, 0.92);
+  position: fixed;
+  background: rgba(10, 10, 10, 0.95);
+  box-shadow: 0 0 1px rgba(255, 255, 255, 0.25);
 }
 .scope-h {
   left: 0;
   right: 0;
   top: 50%;
-  height: 2px;
+  height: 1.5px;
   transform: translateY(-50%);
 }
 .scope-v {
   top: 0;
   bottom: 0;
   left: 50%;
-  width: 2px;
+  width: 1.5px;
   transform: translateX(-50%);
-}
-.scope-dot {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #ff2c2c;
-  transform: translate(-50%, -50%);
 }
 
 #damage-vignette {
@@ -1419,6 +1400,55 @@ body,
   font-weight: 900;
   color: var(--orange-bright);
   font-variant-numeric: tabular-nums;
+}
+
+.queue-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.queue-btn {
+  padding: 7px 8px;
+  border-radius: 9px;
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-dim);
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+.queue-btn.active {
+  background: rgba(94, 160, 255, 0.28);
+  border-color: #6ab0ff;
+  color: #fff;
+}
+.queue-btn.ranked.active {
+  background: linear-gradient(135deg, rgba(255, 196, 46, 0.34), rgba(235, 108, 16, 0.36));
+  border-color: #ffcf33;
+  color: #fff;
+  box-shadow: 0 0 14px rgba(255, 188, 41, 0.35);
+}
+
+.ranked-random-note {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px dashed rgba(255, 207, 51, 0.55);
+  background: rgba(255, 178, 41, 0.10);
+  text-align: center;
+}
+.ranked-random-note span {
+  font-size: 11px;
+  font-weight: 800;
+  color: #ffe08a;
+}
+.ranked-random-note small {
+  font-size: 9px;
+  color: var(--text-dim);
 }
 
 .mode-row {
