@@ -169,8 +169,8 @@ export function createOperatorMesh(teamId = 'ct', includeHitboxTags = true) {
   weaponAnchor.add(muzzle);
 
   root.add(leftLeg, rightLeg, torso);
-  // Proportions matched to real SO2 doorways & BoxCollider scale (~1.68m tall)
-  root.scale.setScalar(0.86);
+  // Compact tactical proportions matched to low-poly doorways & corridors (~1.40m)
+  root.scale.setScalar(0.72);
 
   // Tag exact hitboxes for crisp raycasting (head vs body vs legs)
   if (includeHitboxTags) {
