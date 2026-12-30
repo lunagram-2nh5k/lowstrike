@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import {
   createSandstoneTexture,
   createGroundTexture,
+  createThemedGroundTexture,
+  createThemedWallTexture,
   createCrateTexture,
   createSiteDecalTexture,
   createBombZoneTexture,
@@ -1148,17 +1150,17 @@ export function buildMap(scene, mapId = 'dust2_comp') {
   mapGroup.add(new THREE.Mesh(skyGeo, skyMat));
 
   // Ground plane
-  const groundTex = createGroundTexture(15);
+  const groundTex = createThemedGroundTexture(mapDef.theme, 15);
   const groundMat = new THREE.MeshStandardMaterial({
     map: groundTex,
-    color: groundTint,
-    roughness: 0.96,
-    metalness: 0.02
+    color: mapDef.theme === 'dust' || mapDef.theme === 'mirage' ? groundTint : 0xffffff,
+    roughness: mapDef.theme === 'breeze' ? 0.86 : 0.96,
+    metalness: mapDef.theme === 'rust' ? 0.14 : 0.02
   });
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
-  ground.userData = { surface: 'sand' };
+  ground.userData = { surface: mapDef.theme === 'rust' || mapDef.theme === 'prison' ? 'stone' : 'sand' };
   mapGroup.add(ground);
   shootMeshes.push(ground);
 
@@ -1168,14 +1170,14 @@ export function buildMap(scene, mapId = 'dust2_comp') {
     const repY = Math.max(1, Math.round(h / 4));
     const key = `${repX}x${repY}_${tint}_${mapDef.theme}`;
     if (!wallTexCache.has(key)) {
-      const tex = createSandstoneTexture(wallBase, wallMortar, repX, repY);
+      const tex = createThemedWallTexture(wallBase, wallMortar, mapDef.theme, repX, repY);
       wallTexCache.set(
         key,
         new THREE.MeshStandardMaterial({
           map: tex,
           color: tint,
-          roughness: 0.92,
-          metalness: 0.02,
+          roughness: mapDef.theme === 'rust' ? 0.68 : mapDef.theme === 'breeze' ? 0.82 : 0.92,
+          metalness: mapDef.theme === 'rust' ? 0.35 : 0.02,
           flatShading: true
         })
       );
@@ -1265,6 +1267,132 @@ export function buildMap(scene, mapId = 'dust2_comp') {
     const stripeS = stripeN.clone();
     stripeS.position.set((minX + maxX) / 2, 2.2, maxZ - 0.12);
     mapGroup.add(stripeN, stripeS);
+  }
+
+  // Visual theme landmarks (non-blocking props for instant Standoff 2 map recognition)
+  const { minX: bMinX, maxX: bMaxX, minZ: bMinZ, maxZ: bMaxZ } = mapDef.bounds;
+  if (mapDef.theme === 'rust') {
+    const rustSteel = new THREE.MeshStandardMaterial({ color: 0x8f4627, roughness: 0.55, metalness: 0.65, flatShading: true });
+    const darkSteel = new THREE.MeshStandardMaterial({ color: 0x363b42, roughness: 0.5, metalness: 0.72, flatShading: true });
+    // Industrial storage tanks & crane silhouette outside walls
+    const tank1 = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.2, 9.5, 10), rustSteel);
+    tank1.position.set(bMaxX + 5.5, 4.75, -10);
+    const tank2 = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 7.8, 10), darkSteel);
+    tank2.position.set(bMaxX + 5.5, 3.9, -2.5);
+    // Overhead crane tower beyond north wall
+    const mast = new THREE.Mesh(new THREE.BoxGeometry(1.1, 18, 1.1), rustSteel);
+    mast.position.set(-4, 9, bMinZ - 7);
+    const boom = new THREE.Mesh(new THREE.BoxGeometry(20, 0.9, 1.0), rustSteel);
+    boom.position.set(4, 17.5, bMinZ - 7);
+    mapGroup.add(tank1, tank2, mast, boom);
+  } else if (mapDef.theme === 'prison') {
+    const snowMat = new THREE.MeshStandardMaterial({ color: 0xe6edf4, roughness: 0.95, flatShading: true });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x3b444f, roughness: 0.48, metalness: 0.75, flatShading: true });
+    // Snow drifts on top of perimeter & barrier blocks
+    for (const box of mapDef.boxes) {
+      if (box.kind === 'barrier') {
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(box.w - 0.2, 0.22, box.d - 0.2), snowMat);
+        cap.position.set(box.x, box.y + box.h / 2 + 0.34, box.z);
+        mapGroup.add(cap);
+      }
+    }
+    // Panopticon central guard tower silhouette outside playable bounds
+    const tower = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.8, 16, 8), new THREE.MeshStandardMaterial({ color: 0x6f7882, roughness: 0.88, flatShading: true }));
+    tower.position.set(bMinX - 8, 8, -4);
+    const towerCap = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 4.4, 1.8, 8), steelMat);
+    towerCap.position.set(bMinX - 8, 16.5, -4);
+    // Steel fence rail along north & east walls
+    for (let x = bMinX + 2; x <= bMaxX - 2; x += 4) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.2, 0.18), steelMat);
+      post.position.set(x, 8.7, bMinZ + 0.3);
+      mapGroup.add(post);
+    }
+    mapGroup.add(tower, towerCap);
+  } else if (mapDef.theme === 'province') {
+    const tileMat = new THREE.MeshStandardMaterial({ color: 0xb5593b, roughness: 0.86, flatShading: true });
+    const bushMat = new THREE.MeshStandardMaterial({ color: 0x4b6e3c, roughness: 0.9, flatShading: true });
+    // Sloped terracotta roof eaves on skyline buildings
+    for (const b of mapDef.skyline) {
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(b.w, b.d) * 0.62, 3.2, 4), tileMat);
+      roof.position.set(b.x, b.y + b.h / 2 + 1.6, b.z);
+      roof.rotation.y = Math.PI / 4;
+      mapGroup.add(roof);
+    }
+    // Decorative cypress accents outside perimeter
+    for (const [cx, cz] of [[bMinX - 2.5, -8], [bMinX - 2.5, 8], [bMaxX + 2.5, -5]]) {
+      const cy = new THREE.Mesh(new THREE.ConeGeometry(1.1, 6.2, 6), bushMat);
+      cy.position.set(cx, 3.1, cz);
+      mapGroup.add(cy);
+    }
+  } else if (mapDef.theme === 'hanami') {
+    const roofDark = new THREE.MeshStandardMaterial({ color: 0x2c3038, roughness: 0.72, flatShading: true });
+    const toriiRed = new THREE.MeshStandardMaterial({ color: 0x9e3438, roughness: 0.78, flatShading: true });
+    const barkMat = new THREE.MeshStandardMaterial({ color: 0x4f3829, roughness: 0.92, flatShading: true });
+    const blossomMat = new THREE.MeshStandardMaterial({ color: 0xeca4b8, roughness: 0.86, flatShading: true });
+    // Dark ceramic Japanese roof caps on interior walls
+    for (const box of mapDef.boxes) {
+      if (box.kind === 'wall' && box.w >= 4 && box.d >= 4) {
+        const overhang = new THREE.Mesh(new THREE.BoxGeometry(box.w + 1.1, 0.55, box.d + 1.1), roofDark);
+        overhang.position.set(box.x, box.y + box.h / 2 + 0.45, box.z);
+        mapGroup.add(overhang);
+      }
+    }
+    // Subtle Torii beam accent above barrier/perimeter (north side)
+    const toriiBeam = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.6, 0.7), toriiRed);
+    toriiBeam.position.set(0, 8.6, bMinZ + 0.5);
+    mapGroup.add(toriiBeam);
+    // Selective cherry blossom trees (only 2 accent trees, outside narrow paths)
+    for (const [tx, tz] of [[bMinX + 2.8, bMaxZ - 3.0], [bMaxX - 2.8, bMaxZ - 3.0]]) {
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.4, 3.6, 6), barkMat);
+      trunk.position.set(tx, 1.8, tz);
+      const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(2.1, 0), blossomMat);
+      crown.scale.set(1.25, 0.72, 1.25);
+      crown.position.set(tx, 4.3, tz);
+      mapGroup.add(trunk, crown);
+    }
+  } else if (mapDef.theme === 'dune') {
+    const turqMat = new THREE.MeshStandardMaterial({ color: 0x2e9ca8, roughness: 0.42, metalness: 0.12, flatShading: true });
+    const awningA = new THREE.MeshStandardMaterial({ color: 0xb85c38, roughness: 0.9, side: THREE.DoubleSide });
+    const awningB = new THREE.MeshStandardMaterial({ color: 0xd9a441, roughness: 0.9, side: THREE.DoubleSide });
+    // Decorative turquoise canal strip along outer side edge (visual landmark)
+    const canal = new THREE.Mesh(new THREE.PlaneGeometry(3.2, bMaxZ - bMinZ - 4), turqMat);
+    canal.rotation.x = -Math.PI / 2;
+    canal.position.set(bMaxX + 2.8, 0.08, 0);
+    mapGroup.add(canal);
+    // Marketplace awning canopies above wall tops
+    for (let i = 0; i < 3; i++) {
+      const aw = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.18, 2.6), i % 2 === 0 ? awningA : awningB);
+      aw.position.set(-1.5 + i * 7.0, 4.2, bMinZ + 1.5);
+      aw.rotation.x = 0.22;
+      mapGroup.add(aw);
+    }
+    // Desert dome silhouette on skyline
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(4.5, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xd4a96a, roughness: 0.85, flatShading: true }));
+    dome.position.set(12, 12, bMinZ - 10);
+    mapGroup.add(dome);
+  } else if (mapDef.theme === 'breeze') {
+    const blueMat = new THREE.MeshStandardMaterial({ color: 0x2f7ec4, roughness: 0.65, flatShading: true });
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf7f9fc, roughness: 0.8, flatShading: true });
+    // Crisp Greek blue trim bands along perimeter walls
+    const sN = new THREE.Mesh(new THREE.BoxGeometry(bMaxX - bMinX, 0.65, 0.3), blueMat);
+    sN.position.set((bMinX + bMaxX) / 2, 5.2, bMinZ + 0.18);
+    const sS = sN.clone();
+    sS.position.set((bMinX + bMaxX) / 2, 5.2, bMaxZ - 0.18);
+    mapGroup.add(sN, sS);
+    // Iconic Greek blue dome perched on white skyline villa
+    const villa = new THREE.Mesh(new THREE.BoxGeometry(9, 7, 7), whiteMat);
+    villa.position.set(bMaxX + 6, 3.5, -2);
+    const gDome = new THREE.Mesh(new THREE.SphereGeometry(3.1, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), blueMat);
+    gDome.position.set(bMaxX + 6, 7.0, -2);
+    mapGroup.add(villa, gDome);
+  } else if (mapDef.theme === 'sandstone') {
+    // Low-poly stone fountain ring near mid/fountain landmark
+    const fStone = new THREE.MeshStandardMaterial({ color: 0xc2aa82, roughness: 0.88, flatShading: true });
+    const fRing = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.3, 0.55, 8), fStone);
+    fRing.position.set(-1.5, 0.27, -16.0);
+    const fWater = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.7, 0.6, 8), new THREE.MeshStandardMaterial({ color: 0x4b8aa8, roughness: 0.3 }));
+    fWater.position.set(-1.5, 0.28, -16.0);
+    mapGroup.add(fRing, fWater);
   }
 
   // Skyline buildings
