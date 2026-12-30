@@ -775,7 +775,7 @@ export function buildMap(scene, mapId = 'dust2_comp') {
   const skyMat = new THREE.MeshBasicMaterial({ map: skyTex, color: skyTint, side: THREE.BackSide, fog: false });
   mapGroup.add(new THREE.Mesh(skyGeo, skyMat));
 
-  // Ground plane (auto-sized for full real Standoff 2 map footprints)
+  // Ground plane (pushed well below real GLB maps so real floors/pits/stairs never clip or z-fight)
   const bW = (mapDef.bounds.maxX - mapDef.bounds.minX) + 80;
   const bD = (mapDef.bounds.maxZ - mapDef.bounds.minZ) + 80;
   const groundSize = Math.max(120, bW, bD);
@@ -790,7 +790,7 @@ export function buildMap(scene, mapId = 'dust2_comp') {
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(
     (mapDef.bounds.minX + mapDef.bounds.maxX) / 2,
-    0,
+    mapDef.isRealGeometry ? -8 : 0,
     (mapDef.bounds.minZ + mapDef.bounds.maxZ) / 2
   );
   ground.receiveShadow = true;
@@ -895,15 +895,8 @@ export function buildMap(scene, mapId = 'dust2_comp') {
     });
   }
 
-  // Load real Standoff 2 3D GLB mesh when available (replaces raw collision cubes visually!)
+  // Load real Standoff 2 3D GLB mesh with embedded original textures & alpha cutouts
   if (mapDef.isRealGeometry && mapDef.glbUrl) {
-    const glbMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(wallBase),
-      roughness: mapDef.theme === 'rust' ? 0.68 : mapDef.theme === 'breeze' ? 0.8 : 0.9,
-      metalness: mapDef.theme === 'rust' ? 0.28 : 0.04,
-      side: THREE.DoubleSide,
-      flatShading: true
-    });
     glbLoader.load(
       mapDef.glbUrl,
       (gltf) => {
@@ -916,7 +909,20 @@ export function buildMap(scene, mapId = 'dust2_comp') {
             if (!child.geometry.attributes.normal) {
               child.geometry.computeVertexNormals();
             }
-            child.material = glbMat;
+            const mats = Array.isArray(child.material) ? child.material : [child.material];
+            for (const m of mats) {
+              if (!m) continue;
+              m.side = THREE.DoubleSide;
+              if (m.map) {
+                m.map.colorSpace = THREE.SRGBColorSpace;
+                m.map.anisotropy = 4;
+                m.map.needsUpdate = true;
+              }
+              if (m.alphaTest > 0) {
+                m.transparent = false;
+              }
+              m.needsUpdate = true;
+            }
             child.castShadow = false;
             child.receiveShadow = true;
             child.userData = { surface: mapDef.theme === 'rust' || mapDef.theme === 'prison' ? 'stone' : 'sand' };

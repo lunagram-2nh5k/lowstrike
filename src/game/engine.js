@@ -315,7 +315,21 @@ export class LowStrikeEngine {
     this.mapDef = built.mapDef;
     this.mapId = this.mapDef.id;
     this.wpMap = Object.fromEntries(this.mapDef.waypoints.map((w) => [w.id, w]));
-    this.gameScene.fog.color.setHex(this.mapDef.theme === 'mirage' ? 0xe7c6aa : 0xdcc9a5);
+    const themeFog = {
+      dust:      [0xdcc9a5, 36, 125],
+      mirage:    [0xe7c6aa, 36, 125],
+      sandstone: [0xdfc9a2, 42, 138],
+      rust:      [0xc7bdb5, 38, 125],
+      province:  [0xdde2e8, 45, 145],
+      prison:    [0xa8b4c2, 26, 98],
+      hanami:    [0xe8dce0, 44, 140],
+      dune:      [0xe5c894, 42, 135],
+      breeze:    [0xd2eafc, 50, 160]
+    };
+    const tf = themeFog[this.mapDef.theme] || themeFog.dust;
+    this.gameScene.fog.color.setHex(tf[0]);
+    this.gameScene.fog.near = tf[1];
+    this.gameScene.fog.far = tf[2];
     this.minimap?.setMap(this.mapDef);
   }
 
