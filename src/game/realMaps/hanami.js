@@ -1,0 +1,1 @@
+export default {"id":"hanami","bounds":{"minX":-45.4,"maxX":46.8,"minZ":-46.4,"maxZ":44.3},"baseY":-0.11,"sites":[{"name":"PointOfInterest_Site_A","x":4.84,"y":1.21,"z":-28.11},{"name":"PointOfInterest_Site_A","x":4.84,"y":1.21,"z":-28.11},{"name":"PointOfInterest_Site_B","x":-30.0,"y":1.2,"z":12.3}],"spawns":[]};

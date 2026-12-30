@@ -68,6 +68,12 @@ export class LowStrikeEngine {
     this.mapGroup = built.mapGroup;
     this.colliders = built.colliders;
     this.shootMeshes = built.shootMeshes;
+    this.glbMeshes = built.glbMeshes || [];
+    this.glbReady = built.glbReady !== false;
+    this._colRay = new THREE.Raycaster();
+    this._colDir = new THREE.Vector3();
+    this._colOrigin = new THREE.Vector3();
+    this._downDir = new THREE.Vector3(0, -1, 0);
     this.mapDef = built.mapDef;
     this.wpMap = Object.fromEntries(this.mapDef.waypoints.map((w) => [w.id, w]));
 
@@ -308,10 +314,19 @@ export class LowStrikeEngine {
       this.gameScene.remove(this.mapGroup);
       this.mapGroup = null;
     }
-    const built = buildMap(this.gameScene, mapId);
+    const built = buildMap(this.gameScene, mapId, (meshes) => {
+      this.glbMeshes = meshes || [];
+      this.glbReady = true;
+      this._snapEntityToFloor(this.player.pos);
+      for (const op of this.operators) {
+        if (op && op.pos) this._snapEntityToFloor(op.pos);
+      }
+    });
     this.mapGroup = built.mapGroup;
     this.colliders = built.colliders;
     this.shootMeshes = built.shootMeshes;
+    this.glbMeshes = built.glbMeshes || [];
+    this.glbReady = built.glbReady !== false;
     this.mapDef = built.mapDef;
     this.mapId = this.mapDef.id;
     this.wpMap = Object.fromEntries(this.mapDef.waypoints.map((w) => [w.id, w]));
@@ -2495,7 +2510,96 @@ export class LowStrikeEngine {
   }
 
   // --- Collision & Physics ---
+  _snapEntityToFloor(pos) {
+    if (!this.glbMeshes || !this.glbMeshes.length) return;
+    this._colOrigin.set(pos.x, pos.y + 8.0, pos.z);
+    this._colRay.set(this._colOrigin, this._downDir);
+    this._colRay.near = 0;
+    this._colRay.far = 20.0;
+    const hits = this._colRay.intersectObjects(this.glbMeshes, false);
+    if (hits.length > 0) {
+      // Pick the highest floor surface near or below the spawn height
+      let best = hits[0].point.y;
+      for (const h of hits) {
+        if (h.point.y <= pos.y + 3.5 && h.point.y > pos.y - 8.0) {
+          best = h.point.y;
+          break;
+        }
+      }
+      pos.y = best;
+    }
+  }
+
+  _meshHitsWall(x, y, z, dx, dz, dist) {
+    if (!this.glbMeshes || !this.glbMeshes.length || dist <= 0.001) return false;
+    this._colDir.set(dx, 0, dz).normalize();
+    this._colRay.near = 0.02;
+    this._colRay.far = dist;
+    // Check waist (0.68m) and chest (1.12m) so low stairs/curbs are walkable while real walls block cleanly
+    for (const hOff of [0.68, 1.12]) {
+      this._colOrigin.set(x, y + hOff, z);
+      this._colRay.set(this._colOrigin, this._colDir);
+      if (this._colRay.intersectObjects(this.glbMeshes, false).length > 0) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   _moveWithCollisions(pos, vel, dt, radius, height, onGroundCb) {
+    if (this.mapDef.isRealGeometry) {
+      if (!this.glbReady || !this.glbMeshes || !this.glbMeshes.length) {
+        vel.y = 0;
+        onGroundCb?.(true);
+        return;
+      }
+
+      const stepX = vel.x * dt;
+      if (Math.abs(stepX) > 0.0001) {
+        const dirX = stepX > 0 ? 1 : -1;
+        if (!this._meshHitsWall(pos.x, pos.y, pos.z, dirX, 0, Math.abs(stepX) + radius)) {
+          pos.x += stepX;
+        } else {
+          vel.x = 0;
+        }
+      }
+
+      const stepZ = vel.z * dt;
+      if (Math.abs(stepZ) > 0.0001) {
+        const dirZ = stepZ > 0 ? 1 : -1;
+        if (!this._meshHitsWall(pos.x, pos.y, pos.z, 0, dirZ, Math.abs(stepZ) + radius)) {
+          pos.z += stepZ;
+        } else {
+          vel.z = 0;
+        }
+      }
+
+      // Vertical floor/stair raycast directly against real GLB geometry
+      let floorY = pos.y - 6.0;
+      this._colOrigin.set(pos.x, pos.y + 0.85, pos.z);
+      this._colRay.set(this._colOrigin, this._downDir);
+      this._colRay.near = 0;
+      this._colRay.far = 12.0;
+      const fHits = this._colRay.intersectObjects(this.glbMeshes, false);
+      if (fHits.length > 0) {
+        floorY = fHits[0].point.y;
+      }
+
+      pos.y += vel.y * dt;
+      if (pos.y <= floorY) {
+        pos.y = floorY;
+        vel.y = 0;
+        onGroundCb?.(true);
+      } else {
+        onGroundCb?.(false);
+      }
+
+      const b = this.mapDef.bounds;
+      pos.x = Math.max(b.minX + 0.7, Math.min(b.maxX - 0.7, pos.x));
+      pos.z = Math.max(b.minZ + 0.7, Math.min(b.maxZ - 0.7, pos.z));
+      return;
+    }
+
     const nextX = pos.x + vel.x * dt;
     if (!this._collidesAt(nextX, pos.y, pos.z, radius, height)) {
       pos.x = nextX;
