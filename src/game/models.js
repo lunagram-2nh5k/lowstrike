@@ -2,14 +2,44 @@ import * as THREE from 'three';
 import { TEAMS } from './constants.js';
 import { getSkinDef } from './skins.js';
 
-// Shared low-poly faceted material helper
+// Shared low-poly faceted material helper (cached to minimize GPU shader/material switches)
+const _matCache = new Map();
 function flatMat(color, roughness = 0.82, metalness = 0.08) {
-  return new THREE.MeshStandardMaterial({
-    color,
-    roughness,
-    metalness,
-    flatShading: true
-  });
+  const key = `${color}_${roughness}_${metalness}`;
+  if (!_matCache.has(key)) {
+    _matCache.set(key, new THREE.MeshStandardMaterial({
+      color,
+      roughness,
+      metalness,
+      flatShading: true
+    }));
+  }
+  return _matCache.get(key);
+}
+
+// Shared operator geometries (reused across all bots & remote players — zero duplicate allocations)
+let _opGeos = null;
+function getOperatorGeos() {
+  if (_opGeos) return _opGeos;
+  _opGeos = {
+    thigh: new THREE.BoxGeometry(0.22, 0.48, 0.24),
+    boot: new THREE.BoxGeometry(0.22, 0.38, 0.28),
+    chest: new THREE.BoxGeometry(0.56, 0.64, 0.34),
+    vest: new THREE.BoxGeometry(0.6, 0.48, 0.39),
+    belt: new THREE.BoxGeometry(0.58, 0.1, 0.36),
+    cranium: new THREE.DodecahedronGeometry(0.22, 0),
+    mask: new THREE.BoxGeometry(0.36, 0.21, 0.38),
+    shades: new THREE.BoxGeometry(0.34, 0.095, 0.12),
+    ctHelmet: new THREE.DodecahedronGeometry(0.27, 0),
+    goggleFrame: new THREE.BoxGeometry(0.36, 0.12, 0.12),
+    goggleLens: new THREE.BoxGeometry(0.30, 0.08, 0.05),
+    tHood: new THREE.DodecahedronGeometry(0.255, 0),
+    rUpper: new THREE.BoxGeometry(0.18, 0.22, 0.44),
+    rGlove: new THREE.BoxGeometry(0.15, 0.16, 0.16),
+    lUpper: new THREE.BoxGeometry(0.18, 0.2, 0.54),
+    lGlove: new THREE.BoxGeometry(0.15, 0.15, 0.15)
+  };
+  return _opGeos;
 }
 
 /**
@@ -29,37 +59,36 @@ export function createOperatorMesh(teamId = 'ct', includeHitboxTags = true) {
   const helmetMat = flatMat(team.helmet, 0.75);
   const bootMat = flatMat(0x2a2420, 0.9);
 
-  // Legs (articulated pivots at hip)
+  // Legs (articulated pivots at hip, shared geometries)
+  const g = getOperatorGeos();
   const leftLeg = new THREE.Group();
   leftLeg.position.set(-0.16, 0.82, 0);
-  const lThigh = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.48, 0.24), uniformMat);
+  const lThigh = new THREE.Mesh(g.thigh, uniformMat);
   lThigh.position.y = -0.22;
   lThigh.castShadow = true;
-  const lBoot = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.38, 0.28), bootMat);
+  const lBoot = new THREE.Mesh(g.boot, bootMat);
   lBoot.position.set(0, -0.62, 0.03);
-  lBoot.castShadow = true;
   leftLeg.add(lThigh, lBoot);
 
   const rightLeg = new THREE.Group();
   rightLeg.position.set(0.16, 0.82, 0);
-  const rThigh = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.48, 0.24), uniformMat);
+  const rThigh = new THREE.Mesh(g.thigh, uniformMat);
   rThigh.position.y = -0.22;
   rThigh.castShadow = true;
-  const rBoot = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.38, 0.28), bootMat);
+  const rBoot = new THREE.Mesh(g.boot, bootMat);
   rBoot.position.set(0, -0.62, 0.03);
-  rBoot.castShadow = true;
   rightLeg.add(rThigh, rBoot);
 
   // Torso
   const torso = new THREE.Group();
   torso.position.set(0, 1.15, 0);
-  const chest = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.64, 0.34), uniformMat);
+  const chest = new THREE.Mesh(g.chest, uniformMat);
   chest.castShadow = true;
   chest.receiveShadow = true;
-  const vest = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.48, 0.39), vestMat);
+  const vest = new THREE.Mesh(g.vest, vestMat);
   vest.position.y = 0.02;
   vest.castShadow = true;
-  const belt = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.1, 0.36), bootMat);
+  const belt = new THREE.Mesh(g.belt, bootMat);
   belt.position.y = -0.28;
   torso.add(chest, vest, belt);
 
@@ -68,37 +97,37 @@ export function createOperatorMesh(teamId = 'ct', includeHitboxTags = true) {
   head.position.set(0, 0.54, 0);
 
   // Faceted low-poly head base
-  const cranium = new THREE.Mesh(new THREE.DodecahedronGeometry(0.22, 0), skinMat);
+  const cranium = new THREE.Mesh(g.cranium, skinMat);
   cranium.scale.set(0.96, 1.08, 1.0);
   cranium.castShadow = true;
   head.add(cranium);
 
   // Balaclava lower mask covering chin & nose
-  const mask = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.21, 0.38), maskMat);
+  const mask = new THREE.Mesh(g.mask, maskMat);
   mask.position.set(0, -0.09, 0.02);
   head.add(mask);
 
   // Tactical sunglasses
-  const shades = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.095, 0.12), glassMat);
+  const shades = new THREE.Mesh(g.shades, glassMat);
   shades.position.set(0, 0.035, 0.185);
   head.add(shades);
 
   if (teamId === 'ct') {
     // CT faceted helmet + goggles on brow (matching cover art!)
-    const helmet = new THREE.Mesh(new THREE.DodecahedronGeometry(0.27, 0), helmetMat);
+    const helmet = new THREE.Mesh(g.ctHelmet, helmetMat);
     helmet.scale.set(1.04, 0.85, 1.08);
     helmet.position.set(0, 0.1, -0.01);
     helmet.castShadow = true;
     head.add(helmet);
 
-    const goggleFrame = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.12, 0.12), flatMat(0x283652));
+    const goggleFrame = new THREE.Mesh(g.goggleFrame, flatMat(0x283652));
     goggleFrame.position.set(0, 0.16, 0.2);
-    const goggleLens = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.08, 0.05), flatMat(0x18202c, 0.2, 0.6));
+    const goggleLens = new THREE.Mesh(g.goggleLens, flatMat(0x18202c, 0.2, 0.6));
     goggleLens.position.set(0, 0.16, 0.255);
     head.add(goggleFrame, goggleLens);
   } else {
     // T brown hood / headwrap matching cover art
-    const hood = new THREE.Mesh(new THREE.DodecahedronGeometry(0.255, 0), helmetMat);
+    const hood = new THREE.Mesh(g.tHood, helmetMat);
     hood.scale.set(1.0, 0.96, 1.04);
     hood.position.set(0, 0.08, -0.02);
     hood.castShadow = true;
@@ -110,20 +139,18 @@ export function createOperatorMesh(teamId = 'ct', includeHitboxTags = true) {
   // Arms holding weapon forward (+Z)
   const rightArm = new THREE.Group();
   rightArm.position.set(0.36, 0.18, 0);
-  const rUpper = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 0.44), uniformMat);
+  const rUpper = new THREE.Mesh(g.rUpper, uniformMat);
   rUpper.position.set(0, -0.04, 0.22);
-  rUpper.castShadow = true;
-  const rGlove = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.16, 0.16), maskMat);
+  const rGlove = new THREE.Mesh(g.rGlove, maskMat);
   rGlove.position.set(-0.08, -0.05, 0.44);
   rightArm.add(rUpper, rGlove);
 
   const leftArm = new THREE.Group();
   leftArm.position.set(-0.34, 0.16, 0);
-  const lUpper = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.2, 0.54), uniformMat);
+  const lUpper = new THREE.Mesh(g.lUpper, uniformMat);
   lUpper.position.set(0.14, -0.06, 0.30);
   lUpper.rotation.y = -0.35;
-  lUpper.castShadow = true;
-  const lGlove = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.15, 0.15), maskMat);
+  const lGlove = new THREE.Mesh(g.lGlove, maskMat);
   lGlove.position.set(0.28, -0.06, 0.54);
   leftArm.add(lUpper, lGlove);
 

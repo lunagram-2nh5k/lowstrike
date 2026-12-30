@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {
   createSandstoneTexture,
   createGroundTexture,
@@ -46,6 +47,8 @@ function makeRealMapDef({ id, name, theme, real, preferredSite = 'A', zoneLabel 
     mode: 'wingman',
     theme,
     isRealGeometry: true,
+    baseY: real.baseY || 0,
+    glbUrl: `./maps/${real.id}.glb`,
     bounds: real.bounds,
     sites: [
       {
@@ -844,38 +847,41 @@ export function buildMap(scene, mapId = 'dust2_comp') {
     flatShading: true
   });
 
-  // Build map boxes
+  const glbLoader = new GLTFLoader();
+  // Build map boxes (invisible physics-only colliders for real GLB maps!)
   for (const box of mapDef.boxes) {
-    let mat;
-    if (box.kind === 'crate') mat = crateMat;
-    else if (box.kind === 'trim') mat = trimMat;
-    else if (box.kind === 'barrier') mat = barrierMat;
-    else mat = getWallMat(box.w, box.h, box.d);
+    if (!mapDef.isRealGeometry) {
+      let mat;
+      if (box.kind === 'crate') mat = crateMat;
+      else if (box.kind === 'trim') mat = trimMat;
+      else if (box.kind === 'barrier') mat = barrierMat;
+      else mat = getWallMat(box.w, box.h, box.d);
 
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(box.w, box.h, box.d), mat);
-    mesh.position.set(box.x, box.y, box.z);
-    mesh.castShadow = !mapDef.isRealGeometry || box.kind === 'crate' || box.h >= 2.2;
-    mesh.receiveShadow = true;
-    mesh.userData = { surface: box.kind === 'crate' ? 'wood' : 'stone' };
-    mapGroup.add(mesh);
-    shootMeshes.push(mesh);
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(box.w, box.h, box.d), mat);
+      mesh.position.set(box.x, box.y, box.z);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.userData = { surface: box.kind === 'crate' ? 'wood' : 'stone' };
+      mapGroup.add(mesh);
+      shootMeshes.push(mesh);
 
-    if (box.kind === 'barrier') {
-      const topCap = new THREE.Mesh(
-        new THREE.BoxGeometry(box.w + 0.15, 0.28, box.d + 0.15),
-        barrierTopMat
-      );
-      topCap.position.set(box.x, box.y + box.h / 2 + 0.12, box.z);
-      topCap.receiveShadow = true;
-      mapGroup.add(topCap);
-    } else if (box.kind === 'wall' && box.y + box.h / 2 > 4.5 && box.h > 3) {
-      const cap = new THREE.Mesh(
-        new THREE.BoxGeometry(box.w + 0.25, 0.35, box.d + 0.25),
-        trimMat
-      );
-      cap.position.set(box.x, box.y + box.h / 2 + 0.15, box.z);
-      cap.receiveShadow = true;
-      mapGroup.add(cap);
+      if (box.kind === 'barrier') {
+        const topCap = new THREE.Mesh(
+          new THREE.BoxGeometry(box.w + 0.15, 0.28, box.d + 0.15),
+          barrierTopMat
+        );
+        topCap.position.set(box.x, box.y + box.h / 2 + 0.12, box.z);
+        topCap.receiveShadow = true;
+        mapGroup.add(topCap);
+      } else if (box.kind === 'wall' && box.y + box.h / 2 > 4.5 && box.h > 3) {
+        const cap = new THREE.Mesh(
+          new THREE.BoxGeometry(box.w + 0.25, 0.35, box.d + 0.25),
+          trimMat
+        );
+        cap.position.set(box.x, box.y + box.h / 2 + 0.15, box.z);
+        cap.receiveShadow = true;
+        mapGroup.add(cap);
+      }
     }
 
     colliders.push({
@@ -887,6 +893,43 @@ export function buildMap(scene, mapId = 'dust2_comp') {
       maxZ: box.z + box.d / 2,
       kind: box.kind
     });
+  }
+
+  // Load real Standoff 2 3D GLB mesh when available (replaces raw collision cubes visually!)
+  if (mapDef.isRealGeometry && mapDef.glbUrl) {
+    const glbMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(wallBase),
+      roughness: mapDef.theme === 'rust' ? 0.68 : mapDef.theme === 'breeze' ? 0.8 : 0.9,
+      metalness: mapDef.theme === 'rust' ? 0.28 : 0.04,
+      side: THREE.DoubleSide,
+      flatShading: true
+    });
+    glbLoader.load(
+      mapDef.glbUrl,
+      (gltf) => {
+        const root = gltf.scene;
+        // Align exported GLB (flipped X during Unity->glTF) with physics colliders
+        root.scale.set(-1, 1, 1);
+        root.position.set(0, -(mapDef.baseY || 0), 0);
+        root.traverse((child) => {
+          if (child.isMesh) {
+            if (!child.geometry.attributes.normal) {
+              child.geometry.computeVertexNormals();
+            }
+            child.material = glbMat;
+            child.castShadow = false;
+            child.receiveShadow = true;
+            child.userData = { surface: mapDef.theme === 'rust' || mapDef.theme === 'prison' ? 'stone' : 'sand' };
+            shootMeshes.push(child);
+          }
+        });
+        mapGroup.add(root);
+      },
+      undefined,
+      (err) => {
+        console.warn('GLB load failed:', mapDef.glbUrl, err);
+      }
+    );
   }
 
   // Mirage subtle terracotta stripe accents on perimeter walls for unmistakable map identity
