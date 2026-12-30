@@ -539,6 +539,473 @@ export const MAPS = {
       { id: 'ct_sp', x: 0, z: -13.0, links: ['c_l', 'c_r'] }
     ],
     zoneFn: () => 'ДУЭЛЬ · ДВОР'
+  },
+
+  // ══════════════════════════════════════════════════════════════════
+  // WINGMAN 2×2 — 7 StandOff-inspired blueprints (dark-grey = barrier)
+  // ══════════════════════════════════════════════════════════════════
+
+  // 1) Sandstone (2×2): light upper/right playable zone, red site top-right, left/bottom sealed behind barriers
+  sandstone_wm: {
+    id: 'sandstone_wm',
+    name: 'Sandstone',
+    short: 'Sandstone · 2×2',
+    mode: 'wingman',
+    theme: 'sandstone',
+    bounds: { minX: -22, maxX: 20, minZ: -20, maxZ: 20 },
+    sites: [
+      { id: 'A', center: { x: 10.5, z: -12.5 }, minX: 6.5, maxX: 14.5, minZ: -17.0, maxZ: -8.0 }
+    ],
+    spawns: {
+      t: [
+        { x: -16.5, z: 12.0, yaw: Math.PI },
+        { x: -16.5, z: 15.0, yaw: Math.PI }
+      ],
+      ct: [
+        { x: 15.5, z: -15.5, yaw: Math.PI * 0.5 },
+        { x: 15.5, z: -11.5, yaw: Math.PI * 0.5 }
+      ]
+    },
+    boxes: [
+      ...makePerimeter(-22, 20, -20, 20),
+      // Barrier sealing dark-grey bottom/left outer area (from blueprint)
+      { x: -14.5, y: 2.6, z: -12.5, w: 13.0, h: 5.2, d: 13.0, kind: 'barrier' },
+      { x: -2.0, y: 2.6, z: 14.5, w: 20.0, h: 5.2, d: 9.0, kind: 'barrier' },
+      { x: 14.5, y: 2.6, z: 11.5, w: 10.0, h: 5.2, d: 15.0, kind: 'barrier' },
+      // Central playable structures (corridors to A & Mid fountain)
+      { x: -2.0, y: 2.8, z: -3.5, w: 9.5, h: 5.6, d: 3.5, kind: 'wall' },
+      { x: 3.5, y: 2.8, z: -11.0, w: 3.0, h: 5.6, d: 6.0, kind: 'wall' },
+      { x: -3.5, y: 2.8, z: 5.0, w: 5.5, h: 5.6, d: 4.5, kind: 'wall' },
+      { x: 6.5, y: 2.6, z: 2.0, w: 4.5, h: 5.2, d: 5.5, kind: 'wall' },
+      // Site A cover crates & Mid cover
+      { x: 10.2, y: 0.9, z: -12.0, w: 1.9, h: 1.8, d: 1.9, kind: 'crate' },
+      { x: 12.1, y: 0.9, z: -12.0, w: 1.8, h: 1.8, d: 1.8, kind: 'crate' },
+      { x: -10.5, y: 0.9, z: 4.5, w: 1.8, h: 1.8, d: 1.8, kind: 'crate' },
+      { x: 15.5, y: 0.85, z: -1.5, w: 1.8, h: 1.7, d: 1.8, kind: 'crate' }
+    ],
+    skyline: [
+      { x: -12, y: 8.5, z: -29, w: 18, h: 17, d: 10 },
+      { x: 14, y: 9.0, z: -29, w: 16, h: 18, d: 10 },
+      { x: 29, y: 7.5, z: 0, w: 10, h: 15, d: 24 },
+      { x: -30, y: 8.0, z: 0, w: 10, h: 16, d: 24 }
+    ],
+    palms: [
+      { x: -19, z: 16.5, s: 1.15, ry: 0.6 },
+      { x: 17, z: -2.0, s: 1.05, ry: 2.2 }
+    ],
+    decals: [
+      { letter: 'A', dir: 'right', x: 3.5, y: 3.5, z: -9.4, rotY: 0, size: 2.6 }
+    ],
+    waypoints: [
+      { id: 't_sp', x: -16.5, z: 12.5, links: ['west', 'mid_s'] },
+      { id: 'west', x: -16.5, z: 2.0, links: ['t_sp', 'mid_w'] },
+      { id: 'mid_w', x: -7.5, z: 1.5, links: ['west', 'mid_nw'] },
+      { id: 'mid_nw', x: -7.5, z: -15.5, links: ['mid_w', 'fountain'] },
+      { id: 'fountain', x: -1.5, z: -16.0, links: ['mid_nw', 'site_a'] },
+      { id: 'mid_s', x: -13.5, z: 8.5, links: ['t_sp', 'mid_c'] },
+      { id: 'mid_c', x: 1.5, z: 8.5, links: ['mid_s', 'mid_e'] },
+      { id: 'mid_e', x: 2.0, z: -0.5, links: ['mid_c', 'mid_ne'] },
+      { id: 'mid_ne', x: 6.5, z: -2.0, links: ['mid_e', 'east_s'] },
+      { id: 'east_s', x: 10.5, z: -2.5, links: ['mid_ne', 'east'] },
+      { id: 'east', x: 12.0, z: -2.5, links: ['east_s', 'site_a_s'] },
+      { id: 'site_a_s', x: 15.5, z: -6.5, links: ['east', 'ct_sp'] },
+      { id: 'site_a', x: 9.0, z: -16.0, links: ['fountain', 'ct_sp'] },
+      { id: 'ct_sp', x: 15.5, z: -13.5, links: ['site_a', 'site_a_s'] }
+    ],
+    zoneFn: (x, z) => {
+      if (x >= 6 && z <= -7.5) return 'ТОЧКА A';
+      if (x <= -9 && z >= 8) return 'БАЗА T';
+      if (x >= 13 && z <= -10) return 'БАЗА CT';
+      if (z <= -6) return 'МИД / ФОНТАН';
+      return 'ЦЕНТР';
+    }
+  },
+
+  // 2) Rust (2×2): upper-right playable zone, bottom-left sealed behind barriers
+  rust_wm: {
+    id: 'rust_wm',
+    name: 'Rust',
+    short: 'Rust · 2×2',
+    mode: 'wingman',
+    theme: 'rust',
+    bounds: { minX: -20, maxX: 20, minZ: -20, maxZ: 20 },
+    sites: [
+      { id: 'A', center: { x: 6.5, z: -12.0 }, minX: 2.0, maxX: 11.0, minZ: -16.5, maxZ: -7.5 }
+    ],
+    spawns: {
+      t: [
+        { x: -12.0, z: -6.5, yaw: -Math.PI * 0.5 },
+        { x: -14.5, z: -4.0, yaw: -Math.PI * 0.5 }
+      ],
+      ct: [
+        { x: 15.0, z: 12.0, yaw: Math.PI },
+        { x: 12.0, z: 14.0, yaw: Math.PI }
+      ]
+    },
+    boxes: [
+      ...makePerimeter(-20, 20, -20, 20),
+      // Barriers sealing dark-grey bottom-left wing
+      { x: -10.5, y: 2.6, z: 11.5, w: 17.5, h: 5.2, d: 15.5, kind: 'barrier' },
+      { x: -15.5, y: 2.6, z: 1.0, w: 7.5, h: 5.2, d: 7.0, kind: 'barrier' },
+      // Industrial hall blocks
+      { x: -3.5, y: 2.8, z: -1.5, w: 5.5, h: 5.6, d: 5.5, kind: 'wall' },
+      { x: 4.5, y: 2.8, z: 1.5, w: 4.5, h: 5.6, d: 4.5, kind: 'wall' },
+      { x: 12.5, y: 2.8, z: -5.5, w: 3.5, h: 5.6, d: 7.5, kind: 'wall' },
+      { x: -4.5, y: 2.8, z: -14.5, w: 4.5, h: 5.6, d: 4.5, kind: 'wall' },
+      // Crates
+      { x: 6.5, y: 0.9, z: -12.0, w: 1.9, h: 1.8, d: 1.9, kind: 'crate' },
+      { x: 1.0, y: 0.9, z: 6.5, w: 1.8, h: 1.8, d: 1.8, kind: 'crate' },
+      { x: -10.0, y: 0.85, z: -11.5, w: 1.7, h: 1.7, d: 1.7, kind: 'crate' },
+      { x: 14.0, y: 0.9, z: 4.5, w: 1.8, h: 1.8, d: 1.8, kind: 'crate' }
+    ],
+    skyline: [
+      { x: -10, y: 9.0, z: -29, w: 18, h: 18, d: 10 },
+      { x: 16, y: 8.5, z: -29, w: 14, h: 17, d: 10 },
+      { x: 29, y: 7.5, z: 2, w: 10, h: 15, d: 24 }
+    ],
+    palms: [],
+    decals: [
+      { letter: 'A', dir: 'right', x: -2.2, y: 3.4, z: -14.5, rotY: Math.PI * 0.5, size: 2.6 }
+    ],
+    waypoints: [
+      { id: 't_sp', x: -12.5, z: -5.5, links: ['nw', 'mid_w'] },
+      { id: 'nw', x: -11.5, z: -18.0, links: ['t_sp', 'n_lane'] },
+      { id: 'n_lane', x: 0.0, z: -18.0, links: ['nw', 'site_a'] },
+      { id: 'mid_w', x: -8.5, z: -1.5, links: ['t_sp', 'mid_nw'] },
+      { id: 'mid_nw', x: -7.5, z: -6.5, links: ['mid_w', 'mid_c'] },
+      { id: 'mid_c', x: 8.5, z: -6.5, links: ['mid_nw', 'site_a_e', 'east_s'] },
+      { id: 'site_a_e', x: 9.5, z: -15.0, links: ['mid_c', 'site_a', 'ne'] },
+      { id: 'site_a', x: 5.5, z: -15.0, links: ['n_lane', 'site_a_e', 'ne'] },
+      { id: 'ne', x: 16.0, z: -13.5, links: ['site_a', 'east_n'] },
+      { id: 'east_n', x: 16.5, z: -2.5, links: ['ne', 'east_m'] },
+      { id: 'east_m', x: 16.5, z: 4.5, links: ['east_n', 'ct_sp'] },
+      { id: 'east_s', x: 9.5, z: 4.5, links: ['mid_c', 'ct_sp'] },
+      { id: 'ct_sp', x: 13.5, z: 12.5, links: ['east_m', 'east_s'] }
+    ],
+    zoneFn: (x, z) => {
+      if (x >= 2 && z <= -7) return 'ТОЧКА A';
+      if (x <= -9 && z <= -2) return 'БАЗА T';
+      if (x >= 10 && z >= 8) return 'БАЗА CT';
+      return 'ПРОМЗОНА';
+    }
+  },
+
+  // 3) Province (2×2): center & mid-left red site, top and far-right sealed behind barriers
+  province_wm: {
+    id: 'province_wm',
+    name: 'Province',
+    short: 'Province · 2×2',
+    mode: 'wingman',
+    theme: 'province',
+    bounds: { minX: -20, maxX: 20, minZ: -20, maxZ: 20 },
+    sites: [
+      { id: 'A', center: { x: -10.5, z: 5.5 }, minX: -14.5, maxX: -6.5, minZ: 1.5, maxZ: 10.0 }
+    ],
+    spawns: {
+      t: [
+        { x: 5.5, z: -5.5, yaw: Math.PI * 0.5 },
+        { x: 7.5, z: -3.0, yaw: Math.PI * 0.5 }
+      ],
+      ct: [
+        { x: -11.5, z: 15.5, yaw: Math.PI },
+        { x: -8.0, z: 15.5, yaw: Math.PI }
+      ]
+    },
+    boxes: [
+      ...makePerimeter(-20, 20, -20, 20),
+      // Barriers sealing dark-grey top & far-right areas
+      { x: 0.0, y: 2.6, z: -15.5, w: 38.0, h: 5.2, d: 7.5, kind: 'barrier' },
+      { x: 15.5, y: 2.6, z: 5.5, w: 7.5, h: 5.2, d: 27.5, kind: 'barrier' },
+      // Central village buildings
+      { x: -3.0, y: 2.8, z: 5.5, w: 4.5, h: 5.6, d: 8.5, kind: 'wall' },
+      { x: -11.5, y: 2.8, z: -4.5, w: 6.5, h: 5.6, d: 4.5, kind: 'wall' },
+      { x: 5.5, y: 2.8, z: 9.5, w: 6.0, h: 5.6, d: 5.5, kind: 'wall' },
+      // Cover
+      { x: -10.5, y: 0.9, z: 5.5, w: 1.8, h: 1.8, d: 1.8, kind: 'crate' },
+      { x: 2.0, y: 0.9, z: 1.0, w: 1.8, h: 1.8, d: 1.8, kind: 'crate' },
+      { x: 2.5, y: 0.85, z: 15.0, w: 1.7, h: 1.7, d: 1.7, kind: 'crate' }
+    ],
+    skyline: [
+      { x: -14, y: 8.0, z: -29, w: 16, h: 16, d: 10 },
+      { x: 12, y: 8.5, z: -29, w: 16, h: 17, d: 10 },
+      { x: -29, y: 7.5, z: 2, w: 10, h: 15, d: 24 }
+    ],
+    palms: [
+      { x: -16.5, z: 16.5, s: 1.0, ry: 1.1 }
+    ],
+    decals: [
+      { letter: 'A', dir: 'left', x: -5.3, y: 3.4, z: 5.5, rotY: Math.PI * 0.5, size: 2.6 }
+    ],
+    waypoints: [
+      { id: 't_sp', x: 6.0, z: -4.5, links: ['mid_n', 'mid_e'] },
+      { id: 'mid_n', x: -2.5, z: -8.5, links: ['t_sp', 'arch_nw', 'mid_c'] },
+      { id: 'arch_nw', x: -16.5, z: -8.5, links: ['mid_n', 'arch_w'] },
+      { id: 'arch_w', x: -16.5, z: -2.5, links: ['arch_nw', 'site_a'] },
+      { id: 'mid_c', x: -1.5, z: -2.5, links: ['mid_n', 'mid_e', 'site_a_n'] },
+      { id: 'mid_e', x: 9.5, z: -2.0, links: ['t_sp', 'mid_c', 'alley_se'] },
+      { id: 'alley_se', x: 9.5, z: 17.5, links: ['mid_e', 'ct_sp'] },
+      { id: 'site_a_n', x: -10.5, z: 0.0, links: ['mid_c', 'site_a'] },
+      { id: 'site_a', x: -15.0, z: 6.5, links: ['arch_w', 'site_a_n', 'ct_sp'] },
+      { id: 'ct_sp', x: -10.0, z: 17.5, links: ['site_a', 'alley_se'] }
+    ],
+    zoneFn: (x, z) => {
+      if (x <= -6.5 && z >= 1 && z <= 10.5) return 'ТОЧКА A';
+      if (z >= 12.5) return 'БАЗА CT';
+      if (x >= 2 && z <= -1) return 'БАЗА T';
+      return 'ДВОР';
+    }
+  },
+
+  // 4) Prison (2×2): center/right/bottom octagons playable, left wing sealed behind barriers
+  prison_wm: {
+    id: 'prison_wm',
+    name: 'Prison',
+    short: 'Prison · 2×2',
+    mode: 'wingman',
+    theme: 'prison',
+    bounds: { minX: -20, maxX: 20, minZ: -20, maxZ: 20 },
+    sites: [
+      { id: 'A', center: { x: 12.5, z: -5.5 }, minX: 8.5, maxX: 16.5, minZ: -9.5, maxZ: -1.5 }
+    ],
+    spawns: {
+      t: [
+        { x: -4.5, z: 14.5, yaw: Math.PI },
+        { x: -1.0, z: 14.5, yaw: Math.PI }
+      ],
+      ct: [
+        { x: 11.5, z: 12.5, yaw: Math.PI },
+        { x: 14.5, z: 10.5, yaw: Math.PI }
+      ]
+    },
+    boxes: [
+      ...makePerimeter(-20, 20, -20, 20),
+      // Barrier sealing dark-grey left wing
+      { x: -14.0, y: 2.6, z: 0.0, w: 10.5, h: 5.2, d: 38.0, kind: 'barrier' },
+      // Cellblock core separating center yard from right ring
+      { x: 3.5, y: 2.8, z: -1.5, w: 5.5, h: 5.6, d: 12.0, kind: 'wall' },
+      { x: 4.5, y: 2.8, z: 12.0, w: 4.5, h: 5.6, d: 4.5, kind: 'wall' },
+      // Center & site pillars/crates
+      { x: 12.5, y: 1.0, z: -5.5, w: 2.0, h: 2.0, d: 2.0, kind: 'crate' },
+      { x: -3.5, y: 0.9, z: 2.5, w: 1.8, h: 1.8, d: 1.8, kind: 'crate' },
+      { x: -3.5, y: 0.9, z: -11.5, w: 1.8, h: 1.8, d: 1.8, kind: 'crate' },
+      { x: 13.0, y: 0.9, z: 5.0, w: 1.8, h: 1.8, d: 1.8, kind: 'crate' }
+    ],
+    skyline: [
+      { x: -10, y: 9.0, z: -29, w: 20, h: 18, d: 10 },
+      { x: 16, y: 9.0, z: -29, w: 14, h: 18, d: 10 },
+      { x: 29, y: 8.5, z: 0, w: 10, h: 17, d: 24 }
+    ],
+    palms: [],
+    decals: [
+      { letter: 'A', dir: 'right', x: 6.3, y: 3.4, z: -5.5, rotY: Math.PI * 0.5, size: 2.6 }
+    ],
+    waypoints: [
+      { id: 't_sp', x: -3.0, z: 14.5, links: ['yard_m', 'south'] },
+      { id: 'yard_m', x: -6.5, z: 2.0, links: ['t_sp', 'yard_n'] },
+      { id: 'yard_n', x: -6.5, z: -14.5, links: ['yard_m', 'north_e'] },
+      { id: 'north_e', x: 10.5, z: -14.5, links: ['yard_n', 'site_a'] },
+      { id: 'site_a', x: 15.5, z: -5.5, links: ['north_e', 'east_m'] },
+      { id: 'east_m', x: 15.5, z: 5.0, links: ['site_a', 'ct_sp'] },
+      { id: 'south', x: 4.5, z: 16.5, links: ['t_sp', 'ct_sp'] },
+      { id: 'ct_sp', x: 12.5, z: 12.0, links: ['east_m', 'south'] }
+    ],
+    zoneFn: (x, z) => {
+      if (x >= 8 && z >= -10 && z <= -1) return 'ТОЧКА A';
+      if (z >= 10 && x < 2) return 'БАЗА T';
+      if (z >= 8 && x >= 9) return 'БАЗА CT';
+      return 'КОРПУС';
+    }
+  },
+
+  // 5) Hanami (2×2): bottom & right playable zone, top/left sealed behind barriers
+  hanami_wm: {
+    id: 'hanami_wm',
+    name: 'Hanami',
+    short: 'Hanami · 2×2',
+    mode: 'wingman',
+    theme: 'hanami',
+    bounds: { minX: -20, maxX: 20, minZ: -20, maxZ: 20 },
+    sites: [
+      { id: 'B', center: { x: -9.5, z: 9.5 }, minX: -14.0, maxX: -5.0, minZ: 5.0, maxZ: 14.0 }
+    ],
+    spawns: {
+      t: [
+        { x: 14.5, z: 2.5, yaw: -Math.PI * 0.5 },
+        { x: 14.5, z: -0.5, yaw: -Math.PI * 0.5 }
+      ],
+      ct: [
+        { x: -13.5, z: 15.0, yaw: 0 },
+        { x: -9.5, z: 15.5, yaw: 0 }
+      ]
+    },
+    boxes: [
+      ...makePerimeter(-20, 20, -20, 20),
+      // Barriers sealing dark-grey top & upper-left zone
+      { x: 0.0, y: 2.6, z: -13.5, w: 38.0, h: 5.2, d: 11.5, kind: 'barrier' },
+      { x: -13.5, y: 2.6, z: -2.0, w: 11.5, h: 5.2, d: 12.0, kind: 'barrier' },
+      // Courtyard pavilions
+      { x: 2.5, y: 2.8, z: -2.0, w: 6.5, h: 5.6, d: 4.5, kind: 'wall' },
+      { x: 6.5, y: 2.8, z: 8.0, w: 4.5, h: 5.6, d: 5.5, kind: 'wall' },
+      // Cover
+      { x: -9.5, y: 0.9, z: 9.5, w: 1.9, h: 1.8, d: 1.9, kind: 'crate' },
+      { x: -1.5, y: 0.9, z: 11.5, w: 1.8, h: 1.8, d: 1.8, kind: 'crate' },
+      { x: 10.5, y: 0.9, z: 2.5, w: 1.7, h: 1.7, d: 1.7, kind: 'crate' }
+    ],
+    skyline: [
+      { x: -10, y: 8.5, z: -29, w: 18, h: 17, d: 10 },
+      { x: 14, y: 8.0, z: -29, w: 16, h: 16, d: 10 }
+    ],
+    palms: [
+      { x: -16.5, z: 16.5, s: 1.05, ry: 0.4 },
+      { x: 16.5, z: 16.0, s: 1.0, ry: 2.1 }
+    ],
+    decals: [
+      { letter: 'B', dir: 'left', x: -0.9, y: 3.4, z: -2.0, rotY: 0, size: 2.6 }
+    ],
+    waypoints: [
+      { id: 't_sp', x: 14.5, z: 1.0, links: ['east_s', 'mid_n'] },
+      { id: 'mid_n', x: 8.5, z: -5.5, links: ['t_sp', 'mid_w'] },
+      { id: 'mid_w', x: -4.0, z: -4.5, links: ['mid_n', 'mid_c'] },
+      { id: 'mid_c', x: -2.5, z: 3.5, links: ['mid_w', 'site_b', 'south'] },
+      { id: 'east_s', x: 13.5, z: 14.5, links: ['t_sp', 'south'] },
+      { id: 'south', x: 1.5, z: 15.0, links: ['east_s', 'mid_c', 'ct_sp'] },
+      { id: 'site_b', x: -12.5, z: 7.5, links: ['mid_c', 'ct_sp'] },
+      { id: 'ct_sp', x: -11.5, z: 15.0, links: ['site_b', 'south'] }
+    ],
+    zoneFn: (x, z) => {
+      if (x <= -5 && z >= 5 && z <= 14) return 'ТОЧКА B';
+      if (x >= 10) return 'БАЗА T';
+      if (x <= -7 && z >= 13) return 'БАЗА CT';
+      return 'САД';
+    }
+  },
+
+  // 6) Dune (2×2): center & right playable zone, left side sealed behind barriers
+  dune_wm: {
+    id: 'dune_wm',
+    name: 'Dune',
+    short: 'Dune · 2×2',
+    mode: 'wingman',
+    theme: 'dune',
+    bounds: { minX: -20, maxX: 20, minZ: -20, maxZ: 20 },
+    sites: [
+      { id: 'A', center: { x: 11.5, z: 4.5 }, minX: 7.5, maxX: 15.5, minZ: 0.5, maxZ: 8.5 }
+    ],
+    spawns: {
+      t: [
+        { x: -1.5, z: -15.5, yaw: 0 },
+        { x: 2.0, z: -15.5, yaw: 0 }
+      ],
+      ct: [
+        { x: 1.0, z: 15.0, yaw: Math.PI },
+        { x: 4.5, z: 15.0, yaw: Math.PI }
+      ]
+    },
+    boxes: [
+      ...makePerimeter(-20, 20, -20, 20),
+      // Barrier sealing dark-grey left wing
+      { x: -14.0, y: 2.6, z: 0.0, w: 10.5, h: 5.2, d: 38.0, kind: 'barrier' },
+      // Central walls separating mid / palace / site A
+      { x: 1.5, y: 2.8, z: -4.0, w: 7.5, h: 5.6, d: 3.5, kind: 'wall' },
+      { x: 1.0, y: 2.8, z: 5.5, w: 6.5, h: 5.6, d: 3.5, kind: 'wall' },
+      { x: 10.5, y: 2.8, z: -7.5, w: 6.5, h: 5.6, d: 4.0, kind: 'wall' },
+      // Cover crates
+      { x: 11.5, y: 0.9, z: 4.5, w: 1.9, h: 1.8, d: 1.9, kind: 'crate' },
+      { x: -5.0, y: 0.9, z: 0.5, w: 1.8, h: 1.8, d: 1.8, kind: 'crate' },
+      { x: 14.5, y: 0.9, z: -1.5, w: 1.7, h: 1.7, d: 1.7, kind: 'crate' }
+    ],
+    skyline: [
+      { x: -6, y: 8.5, z: -29, w: 18, h: 17, d: 10 },
+      { x: 16, y: 9.0, z: -29, w: 16, h: 18, d: 10 },
+      { x: 29, y: 7.5, z: 0, w: 10, h: 15, d: 24 }
+    ],
+    palms: [
+      { x: -7.0, z: -16.5, s: 1.15, ry: 0.3 },
+      { x: 16.5, z: 16.5, s: 1.1, ry: 2.0 }
+    ],
+    decals: [
+      { letter: 'A', dir: 'right', x: 5.4, y: 3.4, z: 5.5, rotY: 0, size: 2.6 }
+    ],
+    waypoints: [
+      { id: 't_sp', x: 0.0, z: -15.5, links: ['west_n', 'east_n'] },
+      { id: 'west_n', x: -6.5, z: -8.5, links: ['t_sp', 'west_c'] },
+      { id: 'west_c', x: -6.5, z: 6.5, links: ['west_n', 'ct_sp'] },
+      { id: 'east_n', x: 16.5, z: -13.5, links: ['t_sp', 'east_m'] },
+      { id: 'east_m', x: 16.5, z: 0.0, links: ['east_n', 'site_a'] },
+      { id: 'site_a', x: 14.5, z: 10.5, links: ['east_m', 'ct_sp'] },
+      { id: 'ct_sp', x: 2.5, z: 15.0, links: ['west_c', 'site_a'] }
+    ],
+    zoneFn: (x, z) => {
+      if (x >= 7 && z >= 0 && z <= 9) return 'ТОЧКА A';
+      if (z <= -12) return 'БАЗА T';
+      if (z >= 12) return 'БАЗА CT';
+      return 'ДЮНЫ';
+    }
+  },
+
+  // 7) Breeze (2×2): center, bottom & right plaza playable, top wing sealed behind barriers
+  breeze_wm: {
+    id: 'breeze_wm',
+    name: 'Breeze',
+    short: 'Breeze · 2×2',
+    mode: 'wingman',
+    theme: 'breeze',
+    bounds: { minX: -20, maxX: 22, minZ: -20, maxZ: 20 },
+    sites: [
+      { id: 'A', center: { x: 15.5, z: 1.5 }, minX: 11.5, maxX: 19.5, minZ: -3.0, maxZ: 6.0 }
+    ],
+    spawns: {
+      t: [
+        { x: -13.5, z: 14.5, yaw: Math.PI * 0.75 },
+        { x: -10.5, z: 15.5, yaw: Math.PI * 0.75 }
+      ],
+      ct: [
+        { x: 13.5, z: 13.5, yaw: Math.PI },
+        { x: 16.5, z: 11.5, yaw: Math.PI }
+      ]
+    },
+    boxes: [
+      ...makePerimeter(-20, 22, -20, 20),
+      // Barrier sealing dark-grey top wing
+      { x: 1.0, y: 2.6, z: -13.5, w: 40.0, h: 5.2, d: 11.5, kind: 'barrier' },
+      // Mid courtyard & archway walls
+      { x: -4.5, y: 2.8, z: -1.5, w: 6.0, h: 5.6, d: 5.0, kind: 'wall' },
+      { x: 4.5, y: 2.8, z: 6.5, w: 7.5, h: 5.6, d: 4.5, kind: 'wall' },
+      { x: -6.5, y: 2.8, z: 11.0, w: 4.5, h: 5.6, d: 4.0, kind: 'wall' },
+      // Cover crates
+      { x: 15.5, y: 0.9, z: 1.5, w: 1.9, h: 1.8, d: 1.9, kind: 'crate' },
+      { x: 5.0, y: 0.9, z: -1.5, w: 1.8, h: 1.8, d: 1.8, kind: 'crate' },
+      { x: -13.5, y: 0.9, z: 4.5, w: 1.8, h: 1.8, d: 1.8, kind: 'crate' }
+    ],
+    skyline: [
+      { x: -10, y: 7.5, z: -29, w: 18, h: 15, d: 10 },
+      { x: 16, y: 8.5, z: -29, w: 18, h: 17, d: 10 },
+      { x: 31, y: 7.0, z: 2, w: 10, h: 14, d: 24 }
+    ],
+    palms: [
+      { x: -16.5, z: -4.5, s: 1.2, ry: 0.7 },
+      { x: 19.0, z: 16.5, s: 1.15, ry: 2.5 }
+    ],
+    decals: [
+      { letter: 'A', dir: 'right', x: 8.4, y: 3.4, z: 6.5, rotY: Math.PI * 0.5, size: 2.6 }
+    ],
+    waypoints: [
+      { id: 't_sp', x: -12.0, z: 14.5, links: ['west', 'south'] },
+      { id: 'west', x: -16.5, z: 0.5, links: ['t_sp', 'west_n'] },
+      { id: 'west_n', x: -12.5, z: -5.5, links: ['west', 'mid_n'] },
+      { id: 'mid_n', x: -1.5, z: -5.5, links: ['west_n', 'bridge'] },
+      { id: 'bridge', x: 10.5, z: -4.5, links: ['mid_n', 'east_n'] },
+      { id: 'east_n', x: 18.5, z: -4.5, links: ['bridge', 'site_a'] },
+      { id: 'site_a', x: 18.5, z: 3.5, links: ['east_n', 'ct_sp'] },
+      { id: 'south', x: -1.0, z: 15.5, links: ['t_sp', 'ct_sp'] },
+      { id: 'ct_sp', x: 14.5, z: 13.0, links: ['site_a', 'south'] }
+    ],
+    zoneFn: (x, z) => {
+      if (x >= 11 && z >= -3.5 && z <= 6.5) return 'ТОЧКА A';
+      if (x <= -8 && z >= 10) return 'БАЗА T';
+      if (x >= 10 && z >= 9) return 'БАЗА CT';
+      return 'ТЕРРАСА';
+    }
   }
 };
 
@@ -655,12 +1122,24 @@ export function buildMap(scene, mapId = 'dust2_comp') {
   const shootMeshes = [];
   const mapGroup = new THREE.Group();
 
-  // Palette per theme (Dust 2 sandstone vs Mirage warm terracotta/peach)
-  const wallBase = isMirage ? '#dfb694' : '#d6bc90';
-  const wallMortar = isMirage ? '#a87452' : '#9f8258';
-  const trimHex = isMirage ? 0xd29c74 : 0xc5a87a;
-  const groundTint = isMirage ? 0xf6dfd0 : 0xffffff;
-  const skyTint = isMirage ? 0xffead6 : 0xffffff;
+  // Palette per theme
+  const themePalettes = {
+    dust:      { base: '#d6bc90', mortar: '#9f8258', trim: 0xc5a87a, ground: 0xffffff, sky: 0xffffff },
+    mirage:    { base: '#dfb694', mortar: '#a87452', trim: 0xd29c74, ground: 0xf6dfd0, sky: 0xffead6 },
+    sandstone: { base: '#d8c39a', mortar: '#9e8459', trim: 0xc4aa7d, ground: 0xf7eed8, sky: 0xfff3de },
+    rust:      { base: '#9e7c6a', mortar: '#5f463c', trim: 0x6b5347, ground: 0xc9b5a6, sky: 0xe3dcd5 },
+    province:  { base: '#dfd0bc', mortar: '#a38971', trim: 0xb87654, ground: 0xe8dfd1, sky: 0xf2f6ff },
+    prison:    { base: '#9fa6ad', mortar: '#666d75', trim: 0x5c646e, ground: 0xbec5cc, sky: 0xdce6f2 },
+    hanami:    { base: '#e2d8d5', mortar: '#a89296', trim: 0xc99ca6, ground: 0xf0e6e4, sky: 0xfceef2 },
+    dune:      { base: '#e0bc86', mortar: '#a67b42', trim: 0xc89e62, ground: 0xf7e1bb, sky: 0xfff0d4 },
+    breeze:    { base: '#dce3e6', mortar: '#9aaab2', trim: 0x8fa9b8, ground: 0xe6eff2, sky: 0xdcf0ff }
+  };
+  const pal = themePalettes[mapDef.theme] || themePalettes.dust;
+  const wallBase = pal.base;
+  const wallMortar = pal.mortar;
+  const trimHex = pal.trim;
+  const groundTint = pal.ground;
+  const skyTint = pal.sky;
 
   // Sky Dome
   const skyTex = createSkyTexture();
@@ -720,12 +1199,24 @@ export function buildMap(scene, mapId = 'dust2_comp') {
     color: 0x3b3126,
     roughness: 0.95
   });
+  const barrierMat = new THREE.MeshStandardMaterial({
+    color: 0x262b33,
+    roughness: 0.72,
+    metalness: 0.25,
+    flatShading: true
+  });
+  const barrierTopMat = new THREE.MeshStandardMaterial({
+    color: 0x3f4754,
+    roughness: 0.65,
+    flatShading: true
+  });
 
   // Build map boxes
   for (const box of mapDef.boxes) {
     let mat;
     if (box.kind === 'crate') mat = crateMat;
     else if (box.kind === 'trim') mat = trimMat;
+    else if (box.kind === 'barrier') mat = barrierMat;
     else mat = getWallMat(box.w, box.h, box.d);
 
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(box.w, box.h, box.d), mat);
@@ -736,7 +1227,15 @@ export function buildMap(scene, mapId = 'dust2_comp') {
     mapGroup.add(mesh);
     shootMeshes.push(mesh);
 
-    if (box.kind === 'wall' && box.y + box.h / 2 > 4.5 && box.h > 3) {
+    if (box.kind === 'barrier') {
+      const topCap = new THREE.Mesh(
+        new THREE.BoxGeometry(box.w + 0.15, 0.28, box.d + 0.15),
+        barrierTopMat
+      );
+      topCap.position.set(box.x, box.y + box.h / 2 + 0.12, box.z);
+      topCap.receiveShadow = true;
+      mapGroup.add(topCap);
+    } else if (box.kind === 'wall' && box.y + box.h / 2 > 4.5 && box.h > 3) {
       const cap = new THREE.Mesh(
         new THREE.BoxGeometry(box.w + 0.25, 0.35, box.d + 0.25),
         trimMat

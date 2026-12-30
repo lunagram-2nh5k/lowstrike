@@ -360,9 +360,12 @@ function renderMapSelector() {
   if (prefs.mode === 'duel') {
     if (ctSub) ctSub.textContent = '1×1 без бомбы';
     if (tSub) tSub.textContent = '1×1 без бомбы';
+  } else if (prefs.mode === 'tdm') {
+    if (ctSub) ctSub.textContent = 'Командный бой';
+    if (tSub) tSub.textContent = 'Без бомбы';
   } else if (prefs.mode === 'wingman') {
-    if (ctSub) ctSub.textContent = 'Защита точки B';
-    if (tSub) tSub.textContent = 'Атака B с мидом';
+    if (ctSub) ctSub.textContent = 'Защита точки';
+    if (tSub) tSub.textContent = 'Атака 1 точки';
   } else {
     if (ctSub) ctSub.textContent = 'Защита A и B';
     if (tSub) tSub.textContent = 'Атака A / B';
@@ -387,7 +390,7 @@ function renderRanksModal() {
   const rData = engine.getRankedData();
   const sum = document.getElementById('ranks-mode-summary');
   if (sum) {
-    sum.innerHTML = ['competitive', 'wingman', 'duel'].map((id) => {
+    sum.innerHTML = ['competitive', 'wingman', 'tdm', 'duel'].map((id) => {
       const m = GAME_MODES[id];
       const rk = getRankFromElo(rData[id]?.elo || 100);
       return `<span>${m.short}: <b style="color:${rk.color}">${rk.name} (${rk.elo})</b></span>`;

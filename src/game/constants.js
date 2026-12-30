@@ -50,8 +50,21 @@ export const GAME_MODES = {
     roundTime: 85,
     buyTime: 8,
     startCash: 2800,
+    maps: ['sandstone_wm', 'rust_wm', 'province_wm', 'prison_wm', 'hanami_wm', 'dune_wm', 'breeze_wm'],
+    desc: '1 точка · 2×2 · 7 карт с барьерами'
+  },
+  tdm: {
+    id: 'tdm',
+    label: 'Командный бой',
+    short: 'TDM',
+    teamSize: 5,
+    hasBomb: false,
+    roundsToWin: 5,
+    roundTime: 120,
+    buyTime: 6,
+    startCash: 5000,
     maps: ['dust2_wingman', 'mirage_wingman'],
-    desc: 'Точка B с мидом · 2×2'
+    desc: '5×5 без бомбы · быстрые перестрелки'
   },
   duel: {
     id: 'duel',

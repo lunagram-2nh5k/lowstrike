@@ -1894,6 +1894,9 @@ body,
   grid-template-columns: repeat(3, 1fr);
   gap: 6px;
 }
+.mode-row.quad {
+  grid-template-columns: repeat(4, 1fr);
+}
 .mode-btn {
   display: flex;
   flex-direction: column;
